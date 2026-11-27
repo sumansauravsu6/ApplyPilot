@@ -1,0 +1,84 @@
+{
+  "roles": [
+    "Backend Engineer",
+    "Platform Engineer",
+    "Software Engineer"
+  ],
+  "titleKeywords": [
+    "backend",
+    "platform",
+    "software engineer",
+    "infrastructure"
+  ],
+  "avoidTitleKeywords": [
+    "intern",
+    "principal",
+    "manager",
+    "frontend",
+    "ios",
+    "android",
+    "account executive",
+    "sales",
+    "recruiter",
+    "marketing",
+    "designer",
+    "analyst"
+  ],
+  "seniority": "mid to senior (IC)",
+  "locations": [
+    "bengaluru",
+    "bangalore",
+    "india"
+  ],
+  "remote": "hybrid_ok",
+  "salaryFloor": {
+    "amount": 4500000,
+    "currency": "INR",
+    "period": "year"
+  },
+  "stack": {
+    "love": [
+      "Go",
+      "Python",
+      "PostgreSQL",
+      "distributed systems"
+    ],
+    "avoid": [
+      "PHP"
+    ]
+  },
+  "companyStage": [
+    "Series B+",
+    "public"
+  ],
+  "needsVisaSponsorship": false,
+  "dealbreakers": [
+    "no on-call compensation in a 24x7 rotation",
+    "fully on-site 5 days a week",
+    "crypto trading"
+  ],
+  "goals": "Grow into a senior/staff backend role owning distributed systems; want strong engineering culture and mentorship.",
+  "excludeCompanies": [],
+  "sources": [
+    {
+      "type": "greenhouse",
+      "board": "stripe",
+      "company": "Stripe"
+    },
+    {
+      "type": "lever",
+      "board": "spotify",
+      "company": "Spotify"
+    },
+    {
+      "type": "ashby",
+      "board": "ramp",
+      "company": "Ramp"
+    }
+  ],
+  "remoteRegions": [
+    "india",
+    "apac",
+    "asia"
+  ]
+}

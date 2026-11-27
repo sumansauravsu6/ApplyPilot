@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.applypilot/
+applypilot.config.json
+.claude/
+eval/data/
+eval/results/
+eval/embeddings/.models/
+eval/gold/labels/
+eval/gold/tiebreak/
+eval/gold/*.json
+eval/gold/*.jsonl
+eval/gold/adjudicate.md
+eval/gold/llm-labels/*.json
+eval/gold/llm-labels/*.jsonl

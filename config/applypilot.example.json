@@ -1,0 +1,9 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": { "extract": "low", "judge": "high", "write": "medium", "research": "medium", "agent": "medium" },
+  "home": ".applypilot",
+  "autoforms": { "path": "../autoforms-cdp", "browser": "chrome" },
+  "autoApprove": [],
+  "candidate": { "maxApplicationsPerDay": 15, "maxApplicationsPerCompanyPer30Days": 3, "minFitToApply": 45, "stretchFit": 25, "followupDays": [7, 21], "maxEvaluatePerRun": 25 },
+  "employer": { "shortlistSize": 10, "advanceFloor": 50, "holdAt": 35, "requireHumanReviewForReject": true, "hiddenGemTopShare": 0.25, "hiddenGemKeywordShare": 0.5, "enrichPublicLinks": false }
+}

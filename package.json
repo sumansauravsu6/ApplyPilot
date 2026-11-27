@@ -1,0 +1,31 @@
+{
+  "name": "applypilot",
+  "version": "0.1.0",
+  "description": "Two-sided agentic hiring harness on top of AutoForms: a job-search copilot for candidates and an evidence-based screening agent for employers",
+  "type": "module",
+  "bin": {
+    "applypilot": "bin/applypilot.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node bin/applypilot.mjs",
+    "test:browser": "node test/browser.smoke.mjs",
+    "test:e2e": "node --test test/e2e.test.mjs",
+    "e2e:live": "node scripts/e2e-live.mjs",
+    "gold:agreement": "node eval/gold/agreement.mjs",
+    "gold:tiebreak": "node eval/gold/tiebreak.mjs",
+    "gold:score": "node eval/gold/judge-v1.mjs score",
+    "eval:baselines": "node eval/baselines.mjs",
+    "eval:errors": "node eval/analysis/errors.mjs",
+    "eval:talentclef": "node eval/talentclef.mjs",
+    "eval:fairness-leak": "node eval/fairness/counterfactual.mjs leak"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  }
+}
