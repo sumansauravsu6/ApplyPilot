@@ -9,6 +9,7 @@ const COLLECTIONS = [
   'profiles', 'jobs', 'applications', 'companies', 'contacts', 'messages', // candidate side
   'requisitions', 'applicants', 'screenings', // employer side
   'extractions', // v2 matcher: cached per-document extraction
+  'settings', 'portals', 'emails', // UI: autopilot settings, custom portals, synced job emails
 ];
 
 const now = () => new Date().toISOString();

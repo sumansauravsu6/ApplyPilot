@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Minimal .env loader (no dependency). Values already set in the real environment win.
 // Never log what this loads: .env holds API keys.
@@ -15,4 +16,12 @@ export function loadEnv(file = process.env.APPLYPILOT_ENV_FILE || '.env') {
   return true;
 }
 
+// The connection picked in the UI (src/connection.mjs) wins over .env, so the CLI and the UI use the same model.
+export function loadConnection(file = join(process.env.APPLYPILOT_HOME || '.applypilot', 'connection.json')) {
+  if (!existsSync(file)) return false;
+  try { for (const [k, v] of Object.entries(JSON.parse(readFileSync(file, 'utf8')))) if (typeof v === 'string' && v) process.env[k] = v; } catch { return false; }
+  return true;
+}
+
 loadEnv();
+loadConnection();

@@ -15,3 +15,6 @@ eval/gold/*.jsonl
 eval/gold/adjudicate.md
 eval/gold/llm-labels/*.json
 eval/gold/llm-labels/*.jsonl
+
+# PDF copies of a resume (kept in .applypilot/uploads; older test runs left them here)
+examples/candidate/*_Resume.pdf

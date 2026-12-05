@@ -1,0 +1,245 @@
+import { audit, db } from '../store.mjs';
+import { discover } from './jobs.mjs';
+import { apply, tailor } from './apply.mjs';
+import * as activity from '../activity.mjs';
+
+// Autopilot: search → judge fit → tailor → apply, on a schedule. No caps by default (0 = no limit), like the person's
+// own AutoForms workflow; they can set some in Settings. It never blocks on
+// the person: questions it can't answer truthfully, logins and CAPTCHAs park that application under "Needs you"
+// and it moves on. Submissions inside an autopilot run are pre-approved by the person's choice to turn it on.
+
+export const DEFAULTS = {
+  enabled: false,
+  include: ['apply', 'stretch'], // strong and stretch matches (full autopilot)
+  dailyCap: 0, // 0 = no limit
+  perCompany30d: 0, // 0 = no limit
+  everyHours: 6,
+  evaluatePerRun: 0, // 0 = judge every posting that passes the filters
+  stepsPerApplication: 0, // 0 = no limit on the browser steps one application may take
+  browserPortals: true,
+};
+export const settings = () => ({ ...DEFAULTS, ...(db.settings.get('autopilot') || {}) });
+export function saveSettings(s) {
+  const merged = { ...settings(), ...s };
+  if (s.enabled && !settings().enabled) merged.nextRunAt = new Date().toISOString(); // first run right away
+  return db.settings.put({ id: 'autopilot', ...merged });
+}
+
+const state = { running: false, currentAppId: null, log: [], lastSummary: null };
+export const status = () => ({ ...settings(), running: state.running, log: state.log.slice(-40), lastSummary: state.lastSummary });
+export const isRunning = () => state.running;
+export const currentApp = () => state.currentAppId;
+
+function say(text) {
+  state.log.push({ at: new Date().toISOString(), text });
+  if (state.log.length > 200) state.log.shift();
+  activity.note(text);
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const appliedToday = () => db.applications.list((a) => a.appliedAt?.startsWith(today())).length;
+
+/** One full pass. Safe to call any time; a second call while running is ignored. */
+export async function runOnce({ afterSearch, manual = false } = {}) {
+  if (state.running) return { status: 'already_running' };
+  state.running = true;
+  activity.clearStopRound();
+  const s = settings();
+  const summary = { startedAt: new Date().toISOString(), found: 0, evaluated: 0, applied: 0, skipped: 0, needsYou: 0, errors: [] };
+  try {
+    say('Searching your sources…');
+    const d = await discover({ auto: true, limit: s.evaluatePerRun, browser: s.browserPortals, onProgress: (t) => { say(t); if (activity.roundStopRequested()) throw new activity.Cancelled('round stopped by you'); } });
+    Object.assign(summary, { found: d.found, evaluated: d.evaluated });
+    summary.errors.push(...d.errors.slice(0, 20));
+    say(`Found ${d.found} postings; ${d.afterFilter} fit your filters; judged ${d.evaluated}.`);
+    if (afterSearch) await afterSearch();
+
+    // Best fit first. An application tried earlier in this round comes back only if the person answered its
+    // questions since ("Action needed"), so answers given while autopilot works are used in the same round.
+    const tried = new Map();
+    const next = () => db.applications.list((a) => a.status === 'shortlisted' && s.include.includes(a.verdict) && !a.appliedAt
+      && (!tried.has(a.id) || Date.parse(a.requeuedAt || 0) > tried.get(a.id)))
+      .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    const limits = { maxApplicationsPerDay: s.dailyCap, maxApplicationsPerCompanyPer30Days: s.perCompany30d };
+    for (let app = next(); app; app = next()) {
+      // Pause holds here between applications; "Stop round" ends the round.
+      await activity.checkpoint().catch(() => {});
+      if (activity.roundStopRequested()) { say('Round stopped by you.'); break; }
+      tried.set(app.id, Date.now());
+      if (!settings().enabled && !manual) { say('Autopilot was paused.'); break; }
+      if (s.dailyCap > 0 && appliedToday() >= s.dailyCap) { say(`Daily cap reached (${s.dailyCap}). The rest wait for tomorrow.`); break; }
+      state.currentAppId = app.id;
+      try {
+        if (!app.tailoring) { say(`Tailoring for ${app.company} · ${app.title}`); await tailor(app.id); }
+        say(`Applying to ${app.company} · ${app.title} (fit ${app.score})`);
+        const r = await apply(app.id, { force: true, limits });
+        if (r.status === 'applied') { summary.applied++; say(`Applied: ${app.company} · ${app.title}`); }
+        else if (r.status === 'blocked') { summary.skipped++; say(`Skipped ${app.company}: ${r.reason}`); }
+        else { summary.needsYou++; say(`Needs you: ${app.company} · ${app.title}${r.lastOutcome?.notes ? ` (${r.lastOutcome.notes})` : ''}`); }
+      } catch (e) {
+        summary.errors.push(`${app.company}: ${e.message}`);
+        db.applications.put({ id: app.id, status: 'needs_attention', lastOutcome: { status: 'failed', notes: e.message } });
+        say(`Could not apply to ${app.company}: ${e.message}`);
+      } finally { state.currentAppId = null; }
+    }
+  } catch (e) {
+    summary.errors.push(e.message);
+    say(`Run stopped: ${e.message}`);
+  } finally {
+    state.running = false;
+    activity.clearStopRound();
+    activity.phase(null);
+    summary.endedAt = new Date().toISOString();
+    state.lastSummary = summary;
+    const next = new Date(Date.now() + settings().everyHours * 3600e3).toISOString();
+    db.settings.put({ id: 'autopilot', lastRunAt: summary.endedAt, nextRunAt: next, lastSummary: summary });
+    audit('autopilot_run', summary);
+    say(`Round done: ${summary.applied} applied, ${summary.skipped} skipped, ${summary.needsYou} need you.`);
+  }
+  return summary;
+}
+
+/** Call every minute; starts a run when one is due. */
+export function tick() {
+  const s = settings();
+  if (s.enabled && !state.running && (!s.nextRunAt || Date.parse(s.nextRunAt) <= Date.now())) runOnce().catch(() => {});
+}
+
+// ---------- Search now ----------
+// The person's "Search now": one search at a time, its progress shown as it goes, and every job shown the moment it
+// is judged (each is tagged with the search's id). Only jobs never seen before are judged.
+const search = { running: false, id: null, startedAt: null, progress: null, lines: [], stop: false };
+const lastSearch = () => db.settings.get('last-search') || null;
+export function searchStatus() {
+  const { stop, ...s } = search;
+  const last = lastSearch();
+  // Cut off by a restart of ApplyPilot: the jobs judged until then stay listed.
+  return { ...s, stopping: stop, last: last && last.status === 'running' && !search.running ? { ...last, status: 'interrupted' } : last };
+}
+export function stopSearch() { if (search.running) { search.stop = true; activity.note('Stopping the search after this step.'); } return searchStatus(); }
+export function searchNow() {
+  if (search.running) return searchStatus();
+  const id = `s_${Date.now().toString(36)}`;
+  Object.assign(search, { running: true, id, startedAt: new Date().toISOString(), progress: 'Starting the search', lines: [], stop: false });
+  const progress = (t) => {
+    search.progress = t; search.lines.push({ at: new Date().toISOString(), text: t }); if (search.lines.length > 60) search.lines.shift();
+    activity.note(t);
+    if (search.stop) throw new activity.Cancelled('search stopped by you');
+  };
+  const s = settings();
+  // Every field set, so nothing from the previous search (its error, its counts) carries over.
+  const record = { searchId: id, startedAt: search.startedAt, status: 'running', error: null, found: null, afterFilter: null, evaluated: null, errors: [], endedAt: null };
+  db.settings.put({ ...record, id: 'last-search' });
+  (async () => {
+    try {
+      progress('Searching your sources for your roles and countries');
+      const d = await discover({ auto: true, limit: s.evaluatePerRun, browser: s.browserPortals, searchId: id, onProgress: progress });
+      Object.assign(record, { status: 'done', found: d.found, afterFilter: d.afterFilter, evaluated: d.evaluated, errors: d.errors.slice(0, 40) });
+      activity.note(`Search done: ${d.found} postings, ${d.afterFilter} new that fit your filters, ${d.evaluated} judged.`);
+    } catch (e) {
+      Object.assign(record, { status: e instanceof activity.Cancelled ? 'stopped' : 'failed', error: e.message });
+      activity.note(e instanceof activity.Cancelled ? 'Search stopped by you. The jobs judged so far are listed.' : `Search failed: ${e.message}`);
+    } finally {
+      record.endedAt = new Date().toISOString();
+      db.settings.put({ ...record, id: 'last-search' });
+      audit('search_now', record);
+      search.running = false; search.stop = false; search.progress = null;
+      if (!activity.current()) activity.phase(null);
+    }
+  })();
+  return searchStatus();
+}
+
+// ---------- Apply all ----------
+// A queue the person starts from the search results. It is saved, so Pause/Stop (and even a restart of ApplyPilot)
+// lose nothing: Resume goes on with the next job, and an application stopped half-way goes on in its filled-in tab.
+const QUEUE = 'apply-all';
+const queue = () => db.settings.get(QUEUE) || null;
+const saveQueue = (q) => db.settings.put({ ...q, id: QUEUE });
+// Done, unless the person answered its questions since (then it comes back, and goes on where it stopped).
+const isDone = (q, id) => {
+  const d = q.done?.[id]; if (!d) return false;
+  const a = db.applications.get(id);
+  return !(a && a.status === 'shortlisted' && !a.appliedAt && Date.parse(a.requeuedAt || 0) > Date.parse(d.at));
+};
+export function queueStatus() {
+  const q = queue(); if (!q) return null;
+  const left = q.ids.filter((id) => !isDone(q, id));
+  const live = state.running && state.mode === 'queue';
+  // Running when ApplyPilot closed: shown as paused, waiting for Resume.
+  const status = live ? (activity.isPaused() ? 'paused' : 'running') : q.status === 'running' ? 'paused' : q.status;
+  const tally = Object.values(q.done || {}).reduce((t, d) => ({ ...t, [d.outcome]: (t[d.outcome] || 0) + 1 }), {});
+  return {
+    status, live, total: q.ids.length, left: left.length, ids: q.ids, done: q.done || {}, tally, startedAt: q.startedAt, endedAt: q.endedAt || null,
+    next: left.slice(0, 3).map((id) => { const a = db.applications.get(id); return { id, company: a?.company, title: a?.title }; }),
+  };
+}
+/** Adds jobs to the queue (a new queue if the last one finished) and starts it. */
+export function applyAll(ids) {
+  const want = [...new Set(ids)].filter((id) => { const a = db.applications.get(id); return a && !a.appliedAt; });
+  if (!want.length) throw new Error('nothing left to apply to in that list');
+  let q = queue();
+  if (!q || q.status === 'finished') q = { ids: [], done: {}, startedAt: new Date().toISOString() };
+  q.ids = [...q.ids, ...want.filter((id) => !q.ids.includes(id))];
+  for (const id of want) if (q.done[id] && q.done[id].outcome !== 'applied') delete q.done[id]; // picked again: try again
+  q.status = 'running'; q.endedAt = null;
+  saveQueue(q);
+  activity.setPaused(false);
+  runQueue();
+  return queueStatus();
+}
+export function pauseQueue() { activity.setPaused(true); const q = queue(); if (q) saveQueue({ ...q, status: 'paused' }); return queueStatus(); }
+export function resumeQueue() {
+  const q = queue(); if (!q) throw new Error('no Apply all list to resume');
+  saveQueue({ ...q, status: 'running', endedAt: null });
+  activity.setPaused(false);
+  if (!(state.running && state.mode === 'queue')) runQueue();
+  return queueStatus();
+}
+export function stopQueue() {
+  const q = queue(); if (q) saveQueue({ ...q, status: 'stopped' });
+  if (state.running && state.mode === 'queue') { activity.setPaused(false); activity.stopRound(); }
+  return queueStatus();
+}
+
+async function runQueue() {
+  if (state.running) { say('Apply all starts when the current round ends.'); return; }
+  state.running = true; state.mode = 'queue';
+  activity.clearStopRound();
+  const s = settings();
+  const limits = { maxApplicationsPerDay: s.dailyCap, maxApplicationsPerCompanyPer30Days: s.perCompany30d };
+  const mark = (id, outcome, note = '') => { const q = queue(); saveQueue({ ...q, done: { ...q.done, [id]: { outcome, note: String(note || '').slice(0, 200), at: new Date().toISOString() } } }); };
+  try {
+    for (;;) {
+      await activity.checkpoint().catch(() => {});
+      const q = queue();
+      if (activity.roundStopRequested() || !q || q.status === 'stopped') { say('Apply all stopped. Resume goes on from the next job.'); break; }
+      const id = q.ids.find((x) => !isDone(q, x));
+      if (!id) { saveQueue({ ...q, status: 'finished', endedAt: new Date().toISOString() }); say('Apply all finished.'); break; }
+      const app = db.applications.get(id);
+      if (!app) { mark(id, 'gone'); continue; }
+      if (app.appliedAt) { mark(id, 'applied', 'applied before'); continue; }
+      if (s.dailyCap > 0 && appliedToday() >= s.dailyCap) { saveQueue({ ...q, status: 'paused' }); say(`Daily cap reached (${s.dailyCap}). Resume tomorrow.`); break; }
+      state.currentAppId = id;
+      try {
+        say(`Apply all (${q.ids.filter((x) => isDone(q, x)).length + 1} of ${q.ids.length}): ${app.company} · ${app.title}`);
+        if (!app.tailoring) await tailor(id);
+        const r = await apply(id, { force: true, limits });
+        const out = r.lastOutcome?.status;
+        // Stopped with "Stop" (the whole list): not done, so Resume finishes it in its filled-in tab.
+        if (out === 'stopped' && activity.roundStopRequested()) continue;
+        if (r.status === 'applied') mark(id, 'applied');
+        else if (r.status === 'blocked') mark(id, 'skipped', r.reason);
+        else mark(id, out === 'stopped' ? 'stopped' : 'needs you', r.lastOutcome?.notes);
+      } catch (e) {
+        db.applications.put({ id, status: 'needs_attention', lastOutcome: { status: 'failed', notes: e.message } });
+        mark(id, 'failed', e.message);
+        say(`Could not apply to ${app.company}: ${e.message}`);
+      } finally { state.currentAppId = null; }
+    }
+  } finally {
+    state.running = false; state.mode = null;
+    activity.clearStopRound();
+    if (!activity.current()) activity.phase(null);
+  }
+}

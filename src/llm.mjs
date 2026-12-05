@@ -3,27 +3,40 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { z } from 'zod';
 import { config } from './config.mjs';
 import { audit } from './store.mjs';
+import { checkpoint, step as showStep } from './activity.mjs';
 import * as cc from './backends/claude-code.mjs';
 import * as oa from './backends/openai.mjs';
+import * as cp from './backends/copilot.mjs';
 import * as mock from './backends/mock.mjs';
 
-// Backend: "api" (Messages API, needs a key) or "claude-code" (the signed-in Claude Code CLI, no key needed).
+// Backends, read per call so the UI can switch them at runtime:
+//   "api" (Claude Messages API, ANTHROPIC_API_KEY) | "openai" (OpenAI-compatible endpoint + key)
+//   "claude-code" (signed-in Claude Code CLI) | "copilot" (signed-in GitHub Copilot CLI)
+//   "local" (on-device model server: Ollama, LM Studio) | "mock" (offline demo)
+export const BACKENDS = ['api', 'openai', 'claude-code', 'copilot', 'local', 'mock'];
 const backend = () => process.env.APPLYPILOT_BACKEND || config().backend || 'api';
 const pdfPaths = new WeakMap();
 export const activeBackend = backend;
-/** The model actually configured for the active backend (OPENAI_MODEL for "openai"). */
-export const activeModel = () => (backend() === 'openai' ? oa.model() : config().model);
+const claudeModel = () => cc.modelId(process.env.APPLYPILOT_MODEL) || config().model;
+const openaiLike = () => { const b = backend(); if (b !== 'openai' && b !== 'local') return false; oa.use(b === 'local' ? 'LOCAL_' : 'OPENAI_'); return true; };
+/** The model actually configured for the active backend. */
+export const activeModel = () => (openaiLike() ? oa.model() : backend() === 'copilot' ? process.env.COPILOT_MODEL || 'copilot default' : claudeModel());
+const attached = (p) => p.replaceAll('Read this file with the Read tool.', 'It is attached.');
 
 function textOnly(blocks, task) {
-  if (blocks.some((b) => b.type !== 'text')) throw new Error(`${task}: the openai backend takes text and markdown files only; convert PDFs to text first`);
+  if (blocks.some((b) => b.type !== 'text')) throw new Error(`${task}: the ${backend()} backend takes text and markdown files only; use a .md or .txt resume, or another connection for PDFs`);
   return blocks.map((b) => b.text).join('\n\n');
 }
 
 // One place for every Claude call: model, effort, refusal fallback, usage accounting and audit.
-let client;
-const api = () => (client ||= new Anthropic());
+let client; let clientKey;
+const api = () => {
+  if (!client || clientKey !== process.env.ANTHROPIC_API_KEY) { client = new Anthropic(); clientKey = process.env.ANTHROPIC_API_KEY; } // key can change in the UI
+  return client;
+};
 
 // Server-side fallback: if a safety classifier declines, the API re-runs the request on a fallback model.
 // Turn off with "refusalFallback": false if your gateway rejects beta parameters.
@@ -86,14 +99,20 @@ export async function json({ task, system, prompt, schema, documents, prefix, mo
     track(task, res);
     return output;
   }
-  if (backend() === 'openai') {
+  if (openaiLike()) {
     const { output, res } = await oa.call({ effort, system, prompt: textOnly(userContent(prompt, documents), task), schema });
+    track(task, res);
+    return output;
+  }
+  if (backend() === 'copilot') {
+    const { text: p, files } = cc.flatten(userContent(prompt, documents), (b) => pdfPaths.get(b));
+    const { output, res } = await cp.call({ effort, system, prompt: attached(p), schema, files });
     track(task, res);
     return output;
   }
   if (backend() === 'claude-code') {
     const { text: p, files } = cc.flatten(userContent(prompt, documents), (b) => pdfPaths.get(b));
-    const { output, res } = await cc.call({ model: model || config().model, effort, system, prompt: p, schema, readFiles: files.length > 0 });
+    const { output, res } = await cc.call({ model: model || claudeModel(), effort, system, prompt: p, schema, readFiles: files.length > 0 });
     track(task, res);
     return output;
   }
@@ -117,16 +136,22 @@ export async function text({ task, system, prompt, documents, tools, effort = 'm
     track(task, res);
     return { text: out, sources: [] };
   }
-  if (backend() === 'openai') {
-    // No web search on this backend: research briefs come from the model's own knowledge and say so.
-    const note = (tools || []).length ? '\n\nYou have no web access in this run. Use what you know, mark anything that may be out of date, and do not invent sources.' : '';
-    const { text: out, res } = await oa.call({ effort, system: system + note, prompt: textOnly(userContent(prompt, documents), task) });
+  // No web search on these backends: research briefs come from the model's own knowledge and say so.
+  const noWeb = (tools || []).length ? '\n\nYou have no web access in this run. Use what you know, mark anything that may be out of date, and do not invent sources.' : '';
+  if (openaiLike()) {
+    const { text: out, res } = await oa.call({ effort, system: system + noWeb, prompt: textOnly(userContent(prompt, documents), task) });
+    track(task, res);
+    return { text: out.trim(), sources: [] };
+  }
+  if (backend() === 'copilot') {
+    const { text: p, files } = cc.flatten(userContent(prompt, documents), (b) => pdfPaths.get(b));
+    const { text: out, res } = await cp.call({ effort, system: system + noWeb, prompt: attached(p), files });
     track(task, res);
     return { text: out.trim(), sources: [] };
   }
   if (backend() === 'claude-code') {
     const { text: p, files } = cc.flatten(userContent(prompt, documents), (b) => pdfPaths.get(b));
-    const { text: out, res } = await cc.call({ model: config().model, effort, system, prompt: p, webSearch: (tools || []).length > 0, readFiles: files.length > 0 });
+    const { text: out, res } = await cc.call({ model: claudeModel(), effort, system, prompt: p, webSearch: (tools || []).length > 0, readFiles: files.length > 0 });
     track(task, res);
     const sources = [...out.matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)].map(([, title, url]) => ({ url, title }));
     return { text: out.trim(), sources };
@@ -136,7 +161,7 @@ export async function text({ task, system, prompt, documents, tools, effort = 'm
   let out = '';
   for (let turn = 0; turn < 6; turn++) {
     const res = await api().beta.messages.stream({
-      model: config().model, max_tokens: maxTokens, ...fallback(), system, tools, messages, output_config: { effort },
+      model: claudeModel(), max_tokens: maxTokens, ...fallback(), system, tools, messages, output_config: { effort },
     }).finalMessage();
     track(task, res);
     for (const b of res.content) {
@@ -159,10 +184,12 @@ export const webFetch = (maxUses = 5) => ({ type: 'web_fetch_20260209', name: 'w
 
 /** Agent loop over runnable tools (betaZodTool). The SDK tool runner drives tool calls until the model is done. */
 export async function agent({ task, system, prompt, tools, effort = 'medium', maxIterations = 30 }) {
-  if (backend() !== 'api') throw new Error('the browser apply agent needs the "api" backend (its tools run in this process); set ANTHROPIC_API_KEY and backend "api"');
+  if (backend() !== 'api') return stepAgent({ task, system, prompt, tools, effort, maxIterations });
+  // Pause and stop take effect between tool calls; each call shows on the dashboard as it happens.
+  tools = tools.map((t) => ({ ...t, run: async (args, ...rest) => { await checkpoint(); showStep(TOOL_SAYS[t.name]?.(args) || t.name, t.name); return t.run(args, ...rest); } }));
   const fb = fallback();
   const runner = api().beta.messages.toolRunner({
-    model: config().model,
+    model: claudeModel(),
     max_tokens: 16000,
     ...fb,
     // Agent loops resend a growing history every turn: cache it, and clear old tool results (stale page snapshots)
@@ -170,7 +197,7 @@ export async function agent({ task, system, prompt, tools, effort = 'medium', ma
     betas: mergeBetas(fb.betas, 'context-management-2025-06-27'),
     cache_control: { type: 'ephemeral' },
     context_management: { edits: [{ type: 'clear_tool_uses_20250919' }] },
-    max_iterations: maxIterations,
+    ...(maxIterations > 0 && { max_iterations: maxIterations }), // 0 = no step limit
     system,
     tools,
     output_config: { effort },
@@ -179,6 +206,73 @@ export async function agent({ task, system, prompt, tools, effort = 'medium', ma
   const final = await runner.runUntilDone();
   track(task, final);
   return final.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+}
+
+// Backend-neutral agent loop: each turn the model returns one structured action, which runs here, in this process.
+// Works on every backend with structured output (CLI harnesses, local models, OpenAI-compatible endpoints), so
+// approvals and file uploads stay local. Only the newest tool result goes in full; older ones are shortened.
+const AgentStep = z.object({
+  thought: z.string().describe('one short sentence: what you see and why you take this action'),
+  tool: z.string().describe('name of the tool to call'),
+  args: z.string().describe('the tool arguments as a JSON object string, e.g. {"url":"https://..."}; "{}" for none'),
+});
+
+// Smaller models slip on JSON inside a string: code fences, trailing commas, unquoted keys, single quotes.
+function parseArgs(s) {
+  const t = String(s || '{}').trim().replace(/^```(?:json)?\s*|\s*```$/g, '') || '{}';
+  const tries = [(x) => x, (x) => x.replace(/,\s*([}\]])/g, '$1').replace(/([{,]\s*)([A-Za-z_][\w-]*)\s*:/g, '$1"$2":'), (x) => x.replace(/'/g, '"')];
+  let x = t;
+  for (const fix of tries) { x = fix(x); try { return JSON.parse(x); } catch {} }
+  throw new Error(`args is not a JSON object string: ${t.slice(0, 200)}`);
+}
+
+function runError(e, tool) {
+  const issues = e.issues?.map((i) => `${i.path.join('.') || '(args)'}: ${i.message}`).join('; ');
+  const { $schema, ...s } = tool.input_schema;
+  return `error: ${issues ? `invalid args for ${tool.name} (${issues})` : e.message}. Expected args: ${JSON.stringify(s)}`;
+}
+
+// How a tool call reads on the dashboard when the model gives no sentence of its own (API tool runner).
+const TOOL_SAYS = {
+  open_url: (a) => `Opening ${a.url}`, click: (a) => `Clicking "${a.text}"`, quick_fill: () => 'Filling the fields your saved answers cover',
+  real_click: (a) => `Clicking "${a.text}" on screen`, press_key: (a) => `Pressing ${a.key}`,
+  read_fields: () => 'Checking the form', type_into: (a) => `Typing into "${a.label}"`, pick_option: (a) => `Choosing "${a.option}" for "${a.label}"`,
+  choose_radio: (a) => `Choosing "${a.option}" for "${a.question}"`, upload_resume: () => 'Uploading your resume', submit: () => 'Submitting the application',
+  ask_human: (a) => `Question for you: ${a.question}`, read_page: () => 'Reading the page', fill_form: () => 'Filling a form', email_code: () => 'Looking for the code in your email',
+  finish: (a) => `Finishing: ${a.status}`,
+};
+
+async function stepAgent({ task, system, prompt, tools, effort, maxIterations }) {
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  const catalog = tools.map((t) => { const { $schema, ...s } = t.input_schema; return `- ${t.name}: ${t.description}\n  args: ${JSON.stringify(s)}`; }).join('\n');
+  const sys = `${system}\n\nYou act by choosing exactly one tool per turn. Tools:\n${catalog}\n\nAnswer with the next action only.`;
+  const history = [];
+  // 0 = no step limit. The log stays bounded either way: older steps shrink to one line each.
+  for (let i = 0; i < (maxIterations > 0 ? maxIterations : Infinity); i++) {
+    await checkpoint();
+    const log = history.map((h, k) => (k < history.length - 30
+      ? `#${k + 1} ${h.tool} ${String(h.args).slice(0, 80)} → ${h.result.slice(0, 80)}`
+      : `#${k + 1} ${h.tool} ${h.args}\n→ ${k === history.length - 1 ? h.result : `${h.result.slice(0, 600)}${h.result.length > 600 ? '…' : ''}`}`)).join('\n\n');
+    const step = await json({ task: `${task}.step`, system: sys, schema: AgentStep, effort, prompt: `${prompt}\n\n## Actions so far\n${log || '(none yet)'}\n\nWhat is the next action?` });
+    await checkpoint(); // a pause or stop pressed while the model was thinking takes effect before acting
+    showStep(step.thought || step.tool, step.tool);
+    const tool = byName.get(step.tool);
+    let result;
+    if (!tool) result = `unknown tool "${step.tool}"; use one of: ${[...byName.keys()].join(', ')}`;
+    else {
+      let args;
+      try { args = tool.parse(parseArgs(step.args)); } catch (e) { args = null; result = runError(e, tool); }
+      if (args) { try { result = await tool.run(args); } catch (e) { result = `error: ${e.message}`; } }
+    }
+    result = typeof result === 'string' ? result : JSON.stringify(result);
+    // Without a step limit a loop must be noticed: the same action a third time is called out.
+    const same = history.filter((h) => h.tool === step.tool && h.args === step.args).length;
+    if (same >= 2 && step.tool !== 'finish') result = `NOTE: you have now done exactly this ${same + 1} times. Do not repeat it: take a different action, ask_human, or finish.\n${result}`;
+    history.push({ tool: step.tool, args: step.args, result });
+    audit('agent_step', { task, i, tool: step.tool, thought: step.thought });
+    if (step.tool === 'finish' && tool) break;
+  }
+  return history.map((h) => `${h.tool}: ${h.result.slice(0, 200)}`).join('\n');
 }
 
 /**

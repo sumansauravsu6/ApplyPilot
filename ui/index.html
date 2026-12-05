@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>ApplyPilot</title>
+<style>
+  :root {
+    --bg:#f5f4f0; --panel:#fff; --ink:#1c1f24; --mute:#6a6e76; --faint:#9a9ea6; --line:#e3e1db; --line2:#eeece7;
+    --side:#15201d; --side-ink:#c9d3cf; --side-mute:#7f8d88;
+    --accent:#1f6b57; --accent-2:#2a8a70; --accent-soft:#e2f0eb;
+    --warn:#94590f; --warn-soft:#fbf0de; --bad:#a3382a; --bad-soft:#f9e5e1; --info:#2b5c9e; --info-soft:#e5eef9;
+    --r:12px; --shadow:0 1px 2px rgba(20,30,25,.04), 0 4px 16px rgba(20,30,25,.05);
+  }
+  [hidden] { display:none !important; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); }
+  button { font:inherit; color:inherit; }
+  a { color:var(--accent); }
+
+  /* shell */
+  .app { display:grid; grid-template-columns:232px 1fr; min-height:100vh; }
+  aside.side { background:var(--side); color:var(--side-ink); padding:18px 12px; display:flex; flex-direction:column; gap:4px; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:10px; padding:4px 10px 18px; font-weight:650; font-size:16px; color:#fff; letter-spacing:-.01em; }
+  .logo { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,#2a8a70,#7cc7a6); display:grid; place-items:center; color:#0d1f19; font-weight:800; font-size:14px; }
+  .nav { display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:9px; cursor:pointer; border:0; background:none; text-align:left; color:var(--side-ink); width:100%; }
+  .nav:hover { background:rgba(255,255,255,.05); }
+  .nav.on { background:rgba(124,199,166,.14); color:#fff; font-weight:600; }
+  .nav .ic { width:18px; text-align:center; opacity:.85; }
+  .nav .badge { margin-left:auto; background:#e0a33a; color:#231a06; font-size:11px; font-weight:700; padding:0 7px; border-radius:99px; }
+  .side-foot { margin-top:auto; padding:12px 10px 0; border-top:1px solid rgba(255,255,255,.08); font-size:12px; color:var(--side-mute); }
+  .side-foot b { color:var(--side-ink); font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#6b7b75; margin-right:6px; vertical-align:middle; }
+  .dot.on { background:#5fd39f; box-shadow:0 0 0 3px rgba(95,211,159,.18); }
+  .dot.run { background:#5fd39f; animation:pulse 1.4s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px rgba(95,211,159,0); } 0% { box-shadow:0 0 0 0 rgba(95,211,159,.5); } }
+
+  main { min-width:0; }
+  .top { display:flex; align-items:center; gap:12px; padding:18px 32px; border-bottom:1px solid var(--line); background:rgba(245,244,240,.92); backdrop-filter:blur(6px); position:sticky; top:0; z-index:4; }
+  .top h1 { margin:0; font-size:20px; font-weight:650; letter-spacing:-.015em; }
+  .top .sub { color:var(--mute); font-size:13px; }
+  .top .right { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .content { padding:24px 32px 64px; max-width:1240px; }
+
+  /* building blocks */
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:20px; box-shadow:var(--shadow); margin-bottom:18px; }
+  .card h2 { margin:0 0 4px; font-size:15px; font-weight:650; }
+  .card .lead { margin:0 0 14px; color:var(--mute); font-size:13px; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; align-items:start; }
+  .cols-2 { display:grid; grid-template-columns:1.4fr 1fr; gap:18px; align-items:start; }
+  @media (max-width: 1050px) { .cols-2 { grid-template-columns:1fr; } }
+  @media (max-width: 760px) { .app { grid-template-columns:1fr; } aside.side { position:static; height:auto; flex-direction:row; flex-wrap:wrap; } .side-foot { display:none; } .content, .top { padding-left:16px; padding-right:16px; } }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; box-shadow:var(--shadow); cursor:default; }
+  .stat .n { font-size:26px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .stat .l { color:var(--mute); font-size:12px; }
+  .stat.hl .n { color:#b06d10; }
+  .stat.link { cursor:pointer; } .stat.link:hover { border-color:#cfccc3; }
+
+  .btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:9px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; white-space:nowrap; font-weight:550; }
+  .btn:hover { background:var(--accent-2); }
+  .btn.ghost { background:var(--panel); color:var(--accent); border-color:var(--line); }
+  .btn.ghost:hover { border-color:var(--accent); }
+  .btn.quiet { background:none; border-color:transparent; color:var(--mute); }
+  .btn.quiet:hover { color:var(--ink); background:var(--line2); }
+  .btn.danger { background:var(--panel); color:var(--bad); border-color:var(--line); }
+  .btn.sm { padding:5px 10px; font-size:12.5px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+
+  label.f { display:block; font-size:12.5px; color:var(--mute); margin:12px 0 5px; font-weight:550; }
+  label.f small { font-weight:400; color:var(--faint); }
+  input, select, textarea { width:100%; font:inherit; padding:8px 11px; border:1px solid var(--line); border-radius:9px; background:#fff; color:var(--ink); }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  textarea { min-height:84px; resize:vertical; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  .row > .grow { flex:1; min-width:180px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:0 16px; }
+  .help { font-size:12px; color:var(--faint); margin-top:4px; }
+  .check { display:flex; gap:8px; align-items:center; margin:10px 0; cursor:pointer; }
+  .check input { width:auto; }
+
+  .switch { position:relative; width:42px; height:24px; flex:0 0 auto; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:#cfd3cf; border-radius:99px; cursor:pointer; transition:.15s; }
+  .switch span::after { content:''; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.15s; box-shadow:0 1px 2px rgba(0,0,0,.2); }
+  .switch input:checked + span { background:var(--accent); }
+  .switch input:checked + span::after { transform:translateX(18px); }
+
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:6px; border:1px solid var(--line); border-radius:9px; background:#fff; min-height:40px; align-items:center; }
+  .chips:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:3px 6px 3px 10px; background:var(--accent-soft); color:var(--accent); border-radius:99px; font-size:12.5px; font-weight:550; }
+  .chip button { border:0; background:none; cursor:pointer; color:inherit; opacity:.6; padding:0 3px; font-size:14px; line-height:1; }
+  .chips input { border:0; flex:1; min-width:120px; padding:4px; box-shadow:none !important; }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; }
+  .pick button { border:1px solid var(--line); background:#fff; padding:5px 12px; border-radius:99px; cursor:pointer; font-size:12.5px; }
+  .pick button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+  .tag { display:inline-block; font-size:11.5px; padding:1px 8px; border-radius:99px; background:var(--line2); color:var(--mute); font-weight:550; white-space:nowrap; }
+  .tag.ok { background:var(--accent-soft); color:var(--accent); }
+  .tag.warn { background:var(--warn-soft); color:var(--warn); }
+  .tag.bad { background:var(--bad-soft); color:var(--bad); }
+  .tag.info { background:var(--info-soft); color:var(--info); }
+  .muted { color:var(--mute); } .faint { color:var(--faint); } .small { font-size:12.5px; }
+  .msg { font-size:13px; margin-top:10px; min-height:1em; }
+  .msg.err { color:var(--bad); } .msg.ok { color:var(--accent); }
+  .empty { color:var(--mute); padding:28px; text-align:center; border:1px dashed var(--line); border-radius:var(--r); background:rgba(255,255,255,.5); }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+
+  /* lists */
+  .list { border:1px solid var(--line); border-radius:var(--r); background:var(--panel); overflow:hidden; box-shadow:var(--shadow); }
+  .item { display:grid; grid-template-columns:46px 1fr auto; gap:12px; align-items:center; padding:12px 16px; border-top:1px solid var(--line2); cursor:pointer; }
+  .item:first-child { border-top:0; }
+  .item:hover { background:#fafaf7; }
+  .item .t { font-weight:600; } .item .s { color:var(--mute); font-size:12.5px; }
+  .score { width:40px; height:40px; border-radius:10px; display:grid; place-items:center; font-weight:700; font-variant-numeric:tabular-nums; background:var(--line2); color:var(--mute); }
+  .score.hi { background:var(--accent-soft); color:var(--accent); } .score.mid { background:var(--warn-soft); color:var(--warn); }
+  .filters { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; align-items:center; }
+  .filters button { border:1px solid var(--line); background:var(--panel); padding:6px 12px; border-radius:99px; cursor:pointer; font-size:13px; }
+  .filters button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .filters .count { opacity:.6; margin-left:4px; }
+
+  .log { font:12.5px/1.6 ui-monospace,"Cascadia Mono",Consolas,monospace; background:#101815; color:#bfd2ca; border-radius:10px; padding:12px 14px; max-height:260px; overflow:auto; }
+  .log div { white-space:pre-wrap; } .log time { color:#5e7a70; margin-right:8px; }
+  .live { border-left:4px solid var(--line); }
+  .live.busy { border-left-color:var(--accent); }
+  .live.paused { border-left-color:#d9a441; }
+  .now-step { margin-top:10px; padding:10px 12px; background:#f6f8f7; border-radius:8px; font-size:14px; }
+  .needs { border:1px solid #efd9b4; background:#fffaf1; border-radius:var(--r); padding:14px 16px; margin-bottom:10px; }
+  .needs .t { font-weight:600; }
+  .q { margin-top:10px; }
+  .q label { display:block; font-size:13px; margin-bottom:4px; color:var(--ink); }
+
+  .autopilot { display:flex; gap:16px; align-items:center; }
+  .autopilot .big { font-size:17px; font-weight:650; }
+  .round { display:flex; gap:18px; margin-top:12px; flex-wrap:wrap; }
+  .round div { font-size:12.5px; color:var(--mute); } .round b { display:block; font-size:18px; color:var(--ink); }
+
+  table.t { width:100%; border-collapse:collapse; font-size:13px; }
+  table.t td, table.t th { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line2); vertical-align:top; }
+  table.t th { color:var(--mute); font-weight:550; font-size:12px; }
+
+  /* drawer + modal */
+  .scrim { position:fixed; inset:0; background:rgba(15,22,19,.32); z-index:20; }
+  .drawer { position:fixed; top:0; right:0; bottom:0; width:min(680px,100%); background:var(--panel); box-shadow:-12px 0 40px rgba(0,0,0,.12); overflow:auto; padding:24px 28px 48px; z-index:21; }
+  .drawer h2 { margin:0; font-size:19px; letter-spacing:-.01em; }
+  .drawer h3 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin:22px 0 8px; }
+  .x { position:absolute; top:16px; right:18px; border:0; background:none; font-size:22px; cursor:pointer; color:var(--mute); }
+  .req { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; font-size:13px; margin-bottom:8px; }
+  pre.doc { white-space:pre-wrap; font:13px/1.55 inherit; background:#faf9f6; border:1px solid var(--line2); border-radius:10px; padding:12px 14px; max-height:360px; overflow:auto; margin:0; }
+  .timeline { border-left:2px solid var(--line); margin-left:6px; padding-left:14px; }
+  .timeline div { position:relative; font-size:13px; margin-bottom:8px; }
+  .timeline div::before { content:''; position:absolute; left:-20px; top:6px; width:10px; height:10px; border-radius:50%; background:var(--panel); border:2px solid var(--accent); }
+  .modal { position:fixed; inset:0; display:grid; place-items:center; z-index:30; background:rgba(15,22,19,.38); }
+  .modal .card { width:min(560px,92vw); max-height:86vh; overflow:auto; }
+  .toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; z-index:40; box-shadow:var(--shadow); max-width:80vw; }
+
+  /* wizard */
+  .wizard { position:fixed; inset:0; background:var(--bg); z-index:15; overflow:auto; }
+  .wz { max-width:860px; margin:0 auto; padding:36px 24px 80px; }
+  .wz-head { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
+  .wz-head .brand { color:var(--ink); padding:0; }
+  .steps { display:flex; gap:6px; margin-left:auto; }
+  .steps span { width:30px; height:5px; border-radius:99px; background:var(--line); }
+  .steps span.on { background:var(--accent); }
+  .wz h1 { font-size:26px; letter-spacing:-.02em; margin:0 0 6px; }
+  .wz .lead { color:var(--mute); margin:0 0 22px; font-size:15px; }
+  .wz-foot { display:flex; gap:10px; margin-top:24px; align-items:center; }
+  .wz-foot .grow { flex:1; }
+  .opts { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
+  .opt { border:1px solid var(--line); border-radius:var(--r); padding:14px; cursor:pointer; background:var(--panel); text-align:left; }
+  .opt:hover { border-color:#c7c4ba; }
+  .opt.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; background:#f8fcfa; }
+  .opt b { display:block; margin-bottom:4px; }
+  .opt small { color:var(--mute); display:block; margin-top:6px; }
+  .drop { border:2px dashed #cfccc3; border-radius:16px; padding:40px; text-align:center; background:var(--panel); cursor:pointer; }
+  .drop.over { border-color:var(--accent); background:#f5fbf8; }
+  .drop .big { font-size:17px; font-weight:600; margin-bottom:4px; }
+  .group-title { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin:22px 0 2px; font-weight:650; }
+  .ok-line { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line2); }
+  .ok-line:first-child { border-top:0; }
+  .ok-line .grow { flex:1; }
+  .plan-row { padding:12px 0; border-top:1px solid var(--line2); }
+  .plan-row:first-child { border-top:0; padding-top:0; }
+  .plan-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+  .plan-grid { display:grid; grid-template-columns:170px 1fr; gap:4px 12px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">A</div>ApplyPilot</div>
+    <nav id="nav"></nav>
+    <div class="side-foot" id="side-foot"></div>
+  </aside>
+  <main>
+    <div class="top"><div><h1 id="page-title"></h1><div class="sub" id="page-sub"></div></div><div class="right" id="top-right"></div></div>
+    <div class="content" id="page"></div>
+  </main>
+</div>
+<div id="wizard" class="wizard" hidden></div>
+<div id="drawer-root"></div>
+<div id="modal-root"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+// Element builder: children become text nodes unless they are elements, so page, email and model text never becomes HTML.
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v ?? '';
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false && k !== '') el.append(k instanceof Node ? k : String(k));
+  return el;
+}
+const fill = (el, ...kids) => { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false && k !== '')); return el; };
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 4500); }
+const ago = (iso) => { if (!iso) return ''; const s = (Date.now() - Date.parse(iso)) / 1000; if (s < 0) return `in ${dur(-s)}`; return `${dur(s)} ago`; };
+const dur = (s) => (s < 90 ? `${Math.round(s)}s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '');
+const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const sameKey = (el, key) => { if (el.dataset.key === key) return true; el.dataset.key = key; return false; };
+
+// Runs a server task and waits for it. `status` (optional) is an element that shows progress.
+async function runTask(path, body, { button, status, done } = {}) {
+  if (button) button.disabled = true;
+  const say = (t, cls = '') => { if (status) { status.className = `msg ${cls}`; fill(status, cls ? null : h('span', { class: 'spin' }), ' ', t); } };
+  say('Working…');
+  try {
+    const { task } = await api(path, body || {});
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1200));
+      const t = await api(`/api/tasks/${task}`);
+      if (t.status === 'done') { say(done || `Done in ${Math.round((t.endedAt - t.startedAt) / 1000)}s.`, 'ok'); return t.result; }
+      if (t.status === 'error') throw new Error(t.error);
+      say(`${t.label}… ${Math.round((Date.now() - t.startedAt) / 1000)}s`);
+    }
+  } catch (e) { if (status) say(e.message, 'err'); else toast(e.message); throw e; }
+  finally { if (button) button.disabled = false; poll(); }
+}
+
+// ---------- small form components (they edit the object they are given) ----------
+function chips(arr, { placeholder = 'Type and press Enter', lower = false } = {}) {
+  const box = h('div', { class: 'chips' });
+  const input = h('input', { placeholder });
+  const draw = () => fill(box, arr.map((v, i) => h('span', { class: 'chip' }, v, h('button', { title: 'Remove', onclick: () => { arr.splice(i, 1); draw(); } }, '×'))), input);
+  const add = () => { for (const p of input.value.split(',')) { const v = lower ? p.trim().toLowerCase() : p.trim(); if (v && !arr.includes(v)) arr.push(v); } input.value = ''; draw(); input.focus(); };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } else if (e.key === 'Backspace' && !input.value && arr.length) { arr.pop(); draw(); input.focus(); } });
+  input.addEventListener('blur', () => input.value.trim() && add());
+  draw();
+  return box;
+}
+function pick(options, arr, labels = {}) {
+  const box = h('div', { class: 'pick' });
+  const draw = () => fill(box, options.map((o) => h('button', { type: 'button', class: arr.includes(o) ? 'on' : '', onclick: () => { const i = arr.indexOf(o); if (i >= 0) arr.splice(i, 1); else arr.push(o); draw(); } }, labels[o] || o)));
+  draw();
+  return box;
+}
+function one(options, obj, key, labels = {}) {
+  const box = h('div', { class: 'pick' });
+  const draw = () => fill(box, options.map((o) => h('button', { type: 'button', class: obj[key] === o ? 'on' : '', onclick: () => { obj[key] = o; draw(); } }, labels[o] || o)));
+  draw();
+  return box;
+}
+const field = (label, input, help) => h('div', {}, h('label', { class: 'f' }, label), input, help ? h('div', { class: 'help' }, help) : null);
+const text = (obj, key, attrs = {}) => h('input', { value: obj[key] ?? '', oninput: (e) => (obj[key] = e.target.value), ...attrs });
+const area = (obj, key, attrs = {}) => h('textarea', { oninput: (e) => (obj[key] = e.target.value), ...attrs }, obj[key] ?? '');
+const sel = (obj, key, options) => h('select', { onchange: (e) => (obj[key] = e.target.value) }, (options.includes(obj[key]) || !obj[key] ? options : [obj[key], ...options]).map((o) => h('option', { value: o, selected: o === obj[key] }, o)));
+const toggle = (obj, key, onchange) => h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: !!obj[key], onchange: (e) => { obj[key] = e.target.checked; onchange?.(e.target.checked); } }), h('span'));
+
+// ---------- state ----------
+const S = { state: null, page: 'dashboard', detect: null, apps: null, emails: null, sources: null, ob: null, filter: {} };
+const PAGES = {
+  dashboard: { icon: '◎', title: 'Dashboard' },
+  actions: { icon: '!', title: 'Action needed' },
+  jobs: { icon: '⌕', title: 'Jobs' },
+  applications: { icon: '▤', title: 'Applications' },
+  inbox: { icon: '✉', title: 'Inbox' },
+  sources: { icon: '⊞', title: 'Job sources' },
+  profile: { icon: '☺', title: 'Profile & answers' },
+  settings: { icon: '⚙', title: 'Settings' },
+};
+
+function go(page) {
+  if (!PAGES[page]) page = 'dashboard';
+  S.page = page;
+  if (location.hash !== `#${page}`) history.replaceState(null, '', `#${page}`);
+  $('#page-title').textContent = PAGES[page].title;
+  $('#page-sub').textContent = '';
+  fill($('#top-right'));
+  // A fresh container per visit: a slow page that finishes loading after you moved on paints into a detached node.
+  const root = h('div');
+  fill($('#page'), root);
+  renderNav();
+  VIEWS[page](root);
+  window.scrollTo(0, 0);
+}
+
+function renderNav() {
+  const st = S.state?.stats || {};
+  const td = S.state?.todo; const badges = { actions: td ? (td.questions.length + td.handoffs.length) || null : null, inbox: S.state?.actions?.length || null };
+  fill($('#nav'), Object.entries(PAGES).map(([id, p]) => h('button', { class: `nav ${S.page === id ? 'on' : ''}`, onclick: () => go(id) }, h('span', { class: 'ic' }, p.icon), p.title, badges[id] ? h('span', { class: 'badge' }, badges[id]) : null)));
+  const ap = S.state?.autopilot;
+  const c = S.state?.connection;
+  fill($('#side-foot'),
+    h('div', {}, h('span', { class: `dot ${ap?.running ? 'run' : ap?.enabled ? 'on' : ''}` }), h('b', {}, ap?.running ? 'Autopilot working' : ap?.enabled ? 'Autopilot on' : 'Autopilot off')),
+    ap?.enabled && !ap.running && ap.nextRunAt ? h('div', {}, `Next round ${ago(ap.nextRunAt)}`) : null,
+    h('div', { style: 'margin-top:8px' }, 'Model: ', h('b', {}, c ? `${c.connections[c.backend]?.label || c.backend}` : '…')),
+    S.state?.gmail ? h('div', {}, 'Gmail: ', h('b', {}, S.state.gmail.connected ? 'connected' : 'not connected')) : null);
+}
+
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    S.state = await api('/api/state');
+    renderNav();
+    VIEWS[S.page]?.live?.();
+    renderModal();
+    if (!S.state.profile?.onboarded && $('#wizard').hidden && !S.skipWizard) openWizard();
+  } catch { /* server restarting */ } finally { polling = false; }
+}
+
+// ---------- approval modal (one-off applies the person started) ----------
+function renderModal() {
+  const p = (S.state?.pending || []).find((x) => x.kind === 'approval');
+  const root = $('#modal-root');
+  if (!p) { fill(root); root.dataset.key = ''; return; }
+  if (sameKey(root, p.id)) return;
+  const answer = async (approve) => { await api(`/api/pending/${p.id}`, { approve }).catch((e) => toast(e.message)); fill(root); poll(); };
+  fill(root, h('div', { class: 'modal' }, h('div', { class: 'card' },
+    h('h2', {}, 'Ready to submit?'), h('p', { class: 'lead' }, 'Every required field is filled and checked. Submit this application?'),
+    h('pre', { class: 'doc' }, p.summary),
+    p.details ? h('details', {}, h('summary', { class: 'small muted' }, 'Answers being sent'), h('pre', { class: 'doc' }, JSON.stringify(p.details, null, 2))) : null,
+    h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn', onclick: () => answer(true) }, 'Submit application'), h('button', { class: 'btn ghost', onclick: () => answer(false) }, 'Not now')))));
+}
+
+// ---------- views ----------
+const scoreBox = (a) => h('div', { class: `score ${a.score >= 75 ? 'hi' : a.score >= 55 ? 'mid' : ''}` }, a.score ?? '–');
+const STATUS = { shortlisted: ['Queued', 'info'], applied: ['Applied', 'ok'], needs_attention: ['Needs you', 'warn'], interviewing: ['Interviewing', 'ok'], offer: ['Offer', 'ok'], rejected: ['Rejected', 'bad'], withdrawn: ['Withdrawn', ''], skipped: ['Not a fit', ''] };
+const statusTag = (s) => h('span', { class: `tag ${STATUS[s]?.[1] || ''}` }, STATUS[s]?.[0] || s);
+const appItem = (a, right) => h('div', { class: 'item', onclick: () => openApp(a.id) }, scoreBox(a),
+  h('div', {}, h('div', { class: 't' }, a.company, h('span', { class: 'muted', style: 'font-weight:400' }, ' · ', a.title)),
+    h('div', { class: 's' }, [a.location, a.source, a.appliedAt ? `applied ${day(a.appliedAt)}` : a.postedAt ? `posted ${day(a.postedAt)}` : null].filter(Boolean).join(' · '), a.visa ? h('span', { class: `tag ${a.visa === 'sponsors visas' ? 'ok' : 'warn'}`, style: 'margin-left:6px' }, a.visa) : null, a.note ? h('div', { class: 'faint' }, a.note.slice(0, 160)) : null)),
+  right || statusTag(a.status));
+
+const VIEWS = {};
+
+VIEWS.dashboard = (root) => {
+  $('#page-sub').textContent = S.state?.profile ? `Hi ${(S.state.profile.name || '').split(' ')[0] || 'there'}. Here is where your search stands.` : '';
+  fill(root, h('div', { id: 'd-live' }), h('div', { id: 'd-stats', class: 'stats' }), h('div', { id: 'd-search' }),
+    h('div', { class: 'cols-2' },
+      h('div', {}, h('div', { id: 'd-autopilot', class: 'card' }), h('div', { id: 'd-needs' })),
+      h('div', {}, h('div', { id: 'd-actions' }), h('div', { class: 'card' }, h('h2', {}, 'Recent applications'), h('p', { class: 'lead' }, 'The latest movement across everything you applied to.'), h('div', { id: 'd-recent' })))));
+  VIEWS.dashboard.live();
+  api('/api/apps').then((apps) => { S.apps = apps; const r = $('#d-recent'); if (!r) return; const list = apps.filter((a) => a.appliedAt).slice(0, 6); fill(r, list.length ? h('div', { class: 'list' }, list.map((a) => appItem(a))) : h('div', { class: 'empty' }, 'Nothing applied yet. Turn on autopilot or pick a job.')); });
+};
+// What ApplyPilot is doing this minute: the company it is applying to, the step it is on, what comes next, a
+// running log, and the person's controls (pause, stop this application, stop the round).
+const since = (iso) => { const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000); return s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s`; };
+const FEED_TAG = { start: 'info', ok: 'ok', ask: 'warn', stop: 'bad', control: 'warn', phase: '' };
+// Job search on the Dashboard: what the search is doing right now, each job as soon as it is judged (grouped by
+// how well it fits), and Apply all for the matches. Only jobs never seen before are shown.
+const TIERS = [['apply', 'Strong matches'], ['stretch', 'Stretch: worth a try, mind the gaps'], ['skip', 'Not a fit']];
+const QOUT = { applied: ['Applied', 'ok'], 'needs you': ['Needs you', 'warn'], skipped: ['Skipped', ''], stopped: ['Stopped', 'warn'], failed: ['Failed', 'bad'], gone: ['Removed', ''] };
+const postBtn = (label, cls, path, body, msg) => h('button', { class: `btn ${cls}`, onclick: async (e) => { e.target.disabled = true; try { await api(path, body || {}); if (msg) toast(msg); } catch (x) { toast(x.message); e.target.disabled = false; } poll(); } }, label);
+const applyingNow = (id) => S.state.activity?.now?.appId === id;
+function searchPanel() {
+  const s = S.state.search || {}; const q = S.state.queue;
+  const jobs = s.jobs || [];
+  const queued = new Set(q && q.status !== 'finished' ? q.ids : []);
+  const ready = (a) => !a.appliedAt && a.status === 'shortlisted' && a.verdict !== 'skip';
+  const toApply = jobs.filter((a) => ready(a) && !queued.has(a.id));
+  const last = s.last;
+  const lastLine = last && last.status !== 'running'
+    ? `${last.status === 'stopped' ? 'Stopped' : last.status === 'failed' ? 'Failed' : last.status === 'interrupted' ? 'Interrupted (ApplyPilot was closed)' : 'Last search'} ${ago(last.endedAt || last.startedAt)}${last.found != null ? `: ${last.found} postings found, ${last.afterFilter} new that fit your filters, ${last.evaluated} judged.` : last.error ? `: ${last.error}` : '.'}`
+    : 'Searches your sources for your roles and countries. Only jobs you have not seen or applied to before are shown.';
+  const right = (a) => {
+    const d = q?.done?.[a.id];
+    if (d && QOUT[d.outcome] && !(a.status === 'shortlisted' && queued.has(a.id) && d.outcome !== 'applied')) return h('span', { class: `tag ${QOUT[d.outcome][1]}`, title: d.note || '' }, QOUT[d.outcome][0]);
+    if (queued.has(a.id) && !a.appliedAt) return h('span', { class: 'tag info' }, applyingNow(a.id) ? 'Applying now' : 'In Apply all');
+    return statusTag(a.status);
+  };
+  const group = ([v, label]) => {
+    const list = jobs.filter((a) => a.verdict === v);
+    if (!list.length) return null;
+    const open = list.filter((a) => ready(a) && !queued.has(a.id));
+    const body = h('div', { class: 'list' }, list.map((a) => appItem(a, right(a))));
+    if (v === 'skip') return h('details', {}, h('summary', { class: 'small muted', style: 'margin-top:12px;cursor:pointer' }, `Not a fit (${list.length})`), body);
+    return h('div', {}, h('div', { class: 'row', style: 'margin:14px 0 6px' }, h('h3', { class: 'grow', style: 'margin:0' }, `${label} (${list.length})`),
+      open.length ? postBtn(`Apply to these ${open.length}`, 'ghost sm', '/api/apply-all', { ids: open.map((a) => a.id) }, 'Applying to them one by one. Pause or stop any time.') : null), body);
+  };
+  return h('div', { class: 'card' },
+    h('div', { class: 'row', style: 'align-items:flex-start' },
+      h('div', { class: 'grow' }, h('h2', {}, 'Job search'),
+        s.running ? h('div', { class: 'now-step' }, h('span', { class: 'spin' }), ' ', s.stopping ? 'Stopping after this step…' : (s.progress || 'Searching…'), h('span', { class: 'muted small' }, `  · ${since(s.startedAt)}`))
+          : h('p', { class: 'lead', style: 'margin:0' }, lastLine)),
+      h('div', { class: 'row', style: 'gap:8px' },
+        s.running ? postBtn('Stop search', 'ghost sm', '/api/search/stop', {}, 'Stopping the search after this step. The jobs judged so far stay listed.')
+          : postBtn('Search now', 'sm', '/api/search', {}, 'Searching. Each job shows up here as soon as it is judged.'),
+        toApply.length ? postBtn(`Apply all (${toApply.length})`, 'sm', '/api/apply-all', { ids: toApply.map((a) => a.id) }, 'Applying to every match one by one. Pause or stop any time; Resume goes on where it stopped.') : null)),
+    s.running && s.lines?.length ? h('div', { class: 'log', style: 'margin-top:10px' }, s.lines.slice(-6).reverse().map((l) => h('div', {}, h('time', {}, clock(l.at)), l.text))) : null,
+    jobs.length ? TIERS.map(group) : s.running ? h('div', { class: 'small muted', style: 'margin-top:10px' }, 'Matches show up here as soon as each one is judged.') : null,
+    s.olderWaiting ? h('div', { class: 'small muted', style: 'margin-top:12px' }, `${s.olderWaiting} earlier match${s.olderWaiting > 1 ? 'es' : ''} not applied to yet: `, h('a', { href: '#', onclick: (e) => { e.preventDefault(); go('jobs'); } }, 'see Jobs')) : null,
+    last?.errors?.length && !s.running ? h('details', {}, h('summary', { class: 'small faint', style: 'margin-top:10px;cursor:pointer' }, `${last.errors.length} source${last.errors.length > 1 ? 's' : ''} did not answer`), h('div', { class: 'small faint' }, last.errors.map((e) => h('div', {}, e)))) : null);
+}
+// The Apply all list: how far it is, and Resume when it was paused, stopped or interrupted.
+function queueLine() {
+  const q = S.state.queue;
+  if (!q || (q.status === 'finished' && q.endedAt && Date.now() - Date.parse(q.endedAt) > 6 * 3600e3)) return null;
+  const t = q.tally || {};
+  const parts = [t.applied && `${t.applied} applied`, t['needs you'] && `${t['needs you']} need you`, t.skipped && `${t.skipped} skipped`, t.failed && `${t.failed} failed`].filter(Boolean).join(' · ');
+  const label = q.status === 'finished' ? 'Apply all finished' : q.status === 'running' ? 'Apply all' : q.status === 'paused' ? 'Apply all paused' : 'Apply all stopped';
+  return h('div', { class: 'row', style: 'margin-top:12px;gap:8px;flex-wrap:wrap' },
+    h('div', { class: 'grow small' }, h('b', {}, label), `: ${q.total - q.left} of ${q.total} done`, parts ? ` (${parts})` : '', q.left && q.next?.length && q.status !== 'running' ? h('span', { class: 'muted' }, ` · next: ${q.next[0].company}`) : null),
+    !q.live && q.left && q.status !== 'finished' ? postBtn(`Resume (${q.left} left)`, 'sm', '/api/apply-all/resume', {}, 'Resuming where it stopped.') : null);
+}
+function livePanel() {
+  const a = S.state.activity || {}; const ap = S.state.autopilot || {};
+  const n = a.now; const busy = Boolean(n || ap.running || S.state.search?.running || (a.continuing || []).length);
+  const ctl = (label, cls, path, body, msg) => h('button', { class: `btn ${cls} sm`, onclick: async (e) => { e.target.disabled = true; try { await api(path, body || {}); if (msg) toast(msg); } catch (x) { toast(x.message); } poll(); } }, label);
+  const controls = busy ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+    a.paused ? ctl('Resume', '', '/api/activity/pause', { paused: false }, 'Resumed.') : ctl('Pause', 'ghost', '/api/activity/pause', { paused: true }, 'Pausing at the next step. Nothing is submitted while paused.'),
+    n ? ctl('Stop this application', 'ghost', '/api/activity/cancel', {}, `Stopping ${n.company}. The filled-in form stays open; it is under Action needed.`) : null,
+    ap.running ? ctl(S.state.queue?.live ? 'Stop Apply all' : 'Stop the round', 'quiet', '/api/activity/stop', {}, S.state.queue?.live ? 'Stopping. Resume goes on from where it stopped.' : 'Stopping after the current step.') : null,
+    S.state.search?.running && !ap.running ? ctl('Stop search', 'quiet', '/api/search/stop', {}, 'Stopping the search after this step.') : null) : null;
+  const head = n
+    ? h('div', {}, h('div', { class: 'small muted' }, a.paused ? 'Paused while' : '', a.paused ? ' ' : '', n.resuming ? 'Finishing the application to' : 'Applying to'),
+      h('div', { style: 'font-size:20px;font-weight:650;margin:2px 0' }, n.company, h('span', { class: 'muted', style: 'font-weight:400;font-size:15px' }, ' · ', n.title)),
+      h('div', { class: 'small muted' }, n.score != null ? `Fit ${n.score} · ` : '', `step ${n.steps} · ${since(n.startedAt)}`, n.url ? [' · ', h('a', { href: n.url, target: '_blank' }, 'posting')] : null),
+      h('div', { class: 'now-step' }, a.paused ? h('span', { class: 'tag warn' }, 'Paused') : h('span', { class: 'spin' }), ' ', n.step))
+    : a.phase ? h('div', {}, h('div', { class: 'small muted' }, ap.running ? 'Autopilot round' : 'Working'), h('div', { class: 'now-step' }, a.paused ? h('span', { class: 'tag warn' }, 'Paused') : h('span', { class: 'spin' }), ' ', a.phase.text))
+    : h('div', {}, h('div', { class: 'small muted' }, 'Right now'), h('div', { style: 'font-weight:600;margin-top:2px' }, a.paused ? 'Paused' : 'Idle'),
+      h('div', { class: 'small muted' }, ap.enabled ? (ap.nextRunAt ? `Next autopilot round ${ago(ap.nextRunAt)}.` : 'Autopilot is on.') : 'Autopilot is off. Turn it on below, or apply to a job from Jobs.'));
+  const next = (a.continuing || []).filter((x) => x.id !== n?.appId);
+  const feed = (a.feed || []).slice(-10).reverse();
+  return h('div', { class: `card live ${busy ? 'busy' : ''} ${a.paused ? 'paused' : ''}` },
+    h('div', { class: 'row', style: 'align-items:flex-start' }, h('div', { class: 'grow' }, head), controls),
+    queueLine(),
+    next.length ? h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Next: ', next.map((x) => `${x.company} · ${x.title}`).join('; ')) : null,
+    a.paused && a.pausedAt ? h('div', { class: 'small', style: 'margin-top:8px' }, `Paused ${ago(a.pausedAt)}. The browser stays where it is and nothing is submitted until you resume.`) : null,
+    feed.length ? h('div', { class: 'log', style: 'margin-top:12px' }, feed.map((l) => h('div', {}, h('time', {}, clock(l.at)), FEED_TAG[l.kind] ? h('span', { class: `tag ${FEED_TAG[l.kind]}`, style: 'margin-right:6px' }, l.kind === 'ask' ? 'question' : l.kind === 'start' ? 'start' : l.kind === 'ok' ? 'applied' : l.kind === 'stop' ? 'stopped' : 'you') : null, l.text))) : null);
+}
+VIEWS.dashboard.live = () => {
+  const lv = $('#d-live');
+  if (lv) fill(lv, livePanel());
+  const sb = $('#d-search');
+  const sv = S.state.search || {};
+  if (sb && !sameKey(sb, JSON.stringify([sv.running, sv.progress, sv.stopping, sv.last, sv.lines?.length, sv.olderWaiting, (sv.jobs || []).map((a) => [a.id, a.status, a.score]), S.state.queue?.done, S.state.queue?.status, S.state.activity?.now?.appId, sv.running ? Math.floor(Date.now() / 5000) : 0]))) fill(sb, searchPanel());
+  const st = S.state?.stats; if (!st || !$('#d-stats')) return;
+  const tile = (n, l, cls, go_) => h('div', { class: `stat ${cls || ''} ${go_ ? 'link' : ''}`, onclick: go_ }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, l));
+  const sk = JSON.stringify(st);
+  if (!sameKey($('#d-stats'), sk)) fill($('#d-stats'),
+    tile(st.appliedToday, 'Applied today'), tile(st.appliedWeek, 'Applied this week', '', () => go('applications')), tile(st.appliedTotal, 'Applied in total', '', () => go('applications')),
+    tile(st.interviewing, 'Interviewing', st.interviewing ? 'hl' : ''), tile(st.offers, 'Offers', st.offers ? 'hl' : ''), tile(st.needsYou, 'Need you', st.needsYou ? 'hl' : ''), tile(st.queued, 'Queued to apply', '', () => go('jobs')));
+
+  const ap = S.state.autopilot;
+  const box = $('#d-autopilot');
+  const logKey = JSON.stringify([ap.enabled, ap.running, ap.nextRunAt, ap.lastSummary, ap.log.length, ap.dailyCap, S.state.browserWatch]);
+  if (!sameKey(box, logKey)) {
+    const s = ap.lastSummary;
+    fill(box,
+      h('div', { class: 'autopilot' }, toggle({ on: ap.enabled }, 'on', async (on) => { await api('/api/autopilot', { enabled: on }).catch((e) => toast(e.message)); poll(); }),
+        h('div', {}, h('div', { class: 'big' }, ap.running ? 'Autopilot is applying' : ap.enabled ? 'Autopilot is on' : 'Autopilot is off'),
+          h('div', { class: 'muted small' }, ap.running ? S.state.browserWatch ? 'Searching, judging fit and applying. Watch it in the ApplyPilot browser window.' : 'Searching, judging fit and applying in the background. Chrome stays out of your way.' : ap.enabled ? `${ap.dailyCap > 0 ? `Up to ${ap.dailyCap} applications a day` : 'Applies to every job that fits'} · next round ${ago(ap.nextRunAt) || 'soon'}` : 'Turn it on and ApplyPilot finds jobs and applies for you every few hours.')),
+        h('div', { style: 'margin-left:auto' }, h('button', { class: 'btn ghost sm', disabled: ap.running, onclick: async (e) => { e.target.disabled = true; await api('/api/autopilot/run', {}).catch((x) => toast(x.message)); poll(); } }, ap.running ? 'Running…' : 'Run a round now'))),
+      h('div', { class: 'ok-line', style: 'margin-top:12px' }, toggle({ on: S.state.browserWatch }, 'on', async (on) => { await api('/api/browser/watch', { watch: on }).catch((e) => toast(e.message)); toast(on ? 'The ApplyPilot browser will stay on screen while it works.' : 'The ApplyPilot browser goes back to working minimized.'); poll(); }),
+        h('div', {}, h('b', {}, 'Show the browser while it works'), h('div', { class: 'small muted' }, 'Watch it search job sites and fill forms live. Leave off to keep it minimized while you use your PC.'))),
+      s ? h('div', { class: 'round' }, h('div', {}, h('b', {}, s.found), 'postings found'), h('div', {}, h('b', {}, s.evaluated), 'judged'), h('div', {}, h('b', {}, s.applied), 'applied'), h('div', {}, h('b', {}, s.skipped || 0), 'skipped'), h('div', {}, h('b', {}, s.needsYou), 'need you'), h('div', { class: 'faint', style: 'align-self:end' }, `last round ${ago(s.endedAt)}`)) : null,
+      ap.log.length ? h('div', { class: 'log', style: 'margin-top:14px' }, ap.log.slice(-14).reverse().map((l) => h('div', {}, h('time', {}, clock(l.at)), l.text))) : null);
+  }
+
+  const nb = $('#d-needs');
+  const td = S.state.todo || { questions: [], handoffs: [] };
+  if (!sameKey(nb, JSON.stringify([td.questions.length, td.handoffs.length]))) fill(nb, td.questions.length + td.handoffs.length ? h('div', { class: 'card' }, h('h2', {}, 'Action needed'),
+    h('p', { class: 'lead' }, [td.questions.length ? `${td.questions.length} question${td.questions.length > 1 ? 's' : ''} only you can answer` : '', td.handoffs.length ? `${td.handoffs.length} application${td.handoffs.length > 1 ? 's' : ''} to finish in the browser` : ''].filter(Boolean).join(' · ') + '. ApplyPilot keeps applying to other jobs meanwhile.'),
+    h('button', { class: 'btn', onclick: () => go('actions') }, 'Open Action needed')) : null);
+
+  const acts = S.state.actions;
+  const ab = $('#d-actions');
+  if (!sameKey(ab, JSON.stringify(acts))) fill(ab, acts.length ? h('div', { class: 'card' }, h('h2', {}, 'From your inbox'), h('p', { class: 'lead' }, 'Replies from employers that need something from you.'),
+    acts.map((e) => h('div', { class: 'ok-line' }, h('span', { class: `tag ${KIND[e.kind]?.[1] || ''}` }, KIND[e.kind]?.[0] || e.kind), h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, e.company || e.from), h('div', { class: 'small' }, e.actionNeeded), h('div', { class: 'faint small' }, day(e.date))), h('button', { class: 'btn quiet sm', onclick: async () => { await api(`/api/emails/${e.id}/done`, {}); poll(); } }, 'Done'))))
+    : S.state.gmail.connected ? null : h('div', { class: 'card' }, h('h2', {}, 'Track replies automatically'), h('p', { class: 'lead' }, 'Connect Gmail (read-only) and interview invites, assessments and rejections update your applications by themselves.'), h('button', { class: 'btn ghost', onclick: () => go('inbox') }, 'Connect Gmail')));
+};
+
+function needsCard(n) {
+  const answers = n.questions.map((q) => ({ question: q, answer: '' }));
+  return h('div', { class: 'needs' },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 't' }, n.company, h('span', { class: 'muted', style: 'font-weight:400' }, ' · ', n.title)), n.reason ? h('div', { class: 'small muted' }, n.reason.slice(0, 240)) : null),
+      h('button', { class: 'btn quiet sm', onclick: () => openApp(n.id) }, 'Details')),
+    answers.map((a) => h('div', { class: 'q' }, h('label', {}, a.question), h('input', { placeholder: 'Your answer (saved for future forms too)', oninput: (e) => (a.answer = e.target.value) }))),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      answers.length ? h('button', { class: 'btn sm', onclick: async (e) => { e.target.disabled = true; try { await api(`/api/apps/${n.id}/answers`, { answers }); toast('Saved. Finishing the application now in the form it already filled; follow it on the Dashboard.'); poll(); } catch (x) { toast(x.message); e.target.disabled = false; } } }, 'Save answers & retry') : null,
+      h('button', { class: 'btn ghost sm', onclick: async () => { await api(`/api/apps/${n.id}/status`, { status: 'applied', note: 'finished by hand' }); poll(); } }, 'I applied myself'),
+      /login|sign.?in|password|captcha|bot|code|otp|verify/i.test(n.reason) && n.url ? h('button', { class: 'btn ghost sm', onclick: () => api('/api/browser/signin', { url: n.url }).then(() => toast('Opened in the ApplyPilot browser. Sign in there once; it is remembered.')) }, 'Sign in for it') : null,
+      h('button', { class: 'btn quiet sm', onclick: async () => { await api(`/api/apps/${n.id}/status`, { status: 'skipped', note: 'skipped by me' }); poll(); } }, 'Skip')));
+}
+
+// Action needed: each question an application asked on its own card. One answer is remembered for every future
+// form and sends every application that was waiting only on answers back to the queue; autopilot keeps going.
+function questionCard(q) {
+  // The form offered choices: pick from the same list as on the site (a short list as a dropdown, a long one, like
+  // countries, as a box that suggests the options while you type).
+  const opts = q.options || [];
+  const listId = `opts-${Math.random().toString(36).slice(2, 8)}`;
+  const input = opts.length && opts.length <= 15
+    ? h('select', {}, h('option', { value: '' }, 'Choose…'), opts.map((o) => h('option', { value: o }, o)))
+    : h('input', { placeholder: opts.length ? `Start typing to pick one of ${opts.length} options` : 'Your answer (used on every future form too)', ...(opts.length && { list: listId }) });
+  const datalist = opts.length > 15 ? h('datalist', { id: listId }, opts.map((o) => h('option', { value: o }))) : null;
+  const btn = h('button', { class: 'btn sm' }, 'Save');
+  const save = async () => {
+    if (!input.value.trim()) return input.focus();
+    if (opts.length > 15) { const hit = opts.find((o) => o.toLowerCase() === input.value.trim().toLowerCase()); if (!hit) { toast('Pick one of the options the site offers.'); return input.focus(); } input.value = hit; }
+    btn.disabled = true;
+    try { const r = await api('/api/questions/answer', { question: q.question, answer: input.value }); toast(r.requeued ? `Saved. Finishing ${r.requeued > 1 ? `${r.requeued} applications` : 'the application'} now where it stopped; follow it on the Dashboard.` : 'Saved. Remembered for future forms.'); poll(); }
+    catch (x) { toast(x.message); btn.disabled = false; }
+  };
+  btn.onclick = save;
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  return h('div', { class: 'needs' }, h('div', { class: 't' }, q.question),
+    h('div', { class: 'small muted' }, 'Asked by ', q.apps.map((a, i) => [i ? ', ' : '', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openApp(a.id); } }, `${a.company} · ${a.title}`)])),
+    opts.length ? h('div', { class: 'small faint', style: 'margin-top:6px' }, `${opts.length} options, as on the site`) : null,
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('div', { class: 'grow' }, input, datalist), btn));
+}
+function handoffCard(n) {
+  return h('div', { class: 'needs' },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 't' }, n.company, h('span', { class: 'muted', style: 'font-weight:400' }, ' · ', n.title)), n.reason ? h('div', { class: 'small muted' }, n.reason.slice(0, 280)) : null),
+      h('button', { class: 'btn quiet sm', onclick: () => openApp(n.id) }, 'Details')),
+    h('div', { class: 'row', style: 'margin-top:10px' },
+      n.url ? h('button', { class: 'btn ghost sm', onclick: () => api('/api/browser/signin', { url: n.url }).then(() => toast('Opened in the ApplyPilot browser. Finish there (sign-ins are remembered).')) }, 'Open in the browser') : null,
+      h('button', { class: 'btn ghost sm', onclick: async () => { await api(`/api/apps/${n.id}/retry`, {}); toast('Continuing it now; follow it on the Dashboard.'); poll(); } }, 'Continue it'),
+      h('button', { class: 'btn ghost sm', onclick: async () => { await api(`/api/apps/${n.id}/status`, { status: 'applied', note: 'finished by hand' }); poll(); } }, 'I applied myself'),
+      h('button', { class: 'btn quiet sm', onclick: async () => { await api(`/api/apps/${n.id}/status`, { status: 'skipped', note: 'skipped by me' }); poll(); } }, 'Skip')));
+}
+VIEWS.actions = (root) => {
+  $('#page-sub').textContent = 'Only what needs you. ApplyPilot keeps applying to other jobs while these wait.';
+  fill(root, h('div', { id: 'a-q' }), h('div', { id: 'a-h' }), h('div', { id: 'a-mail' }), h('div', { id: 'a-none' }));
+  VIEWS.actions.live();
+};
+VIEWS.actions.live = () => {
+  const td = S.state.todo || { questions: [], handoffs: [] };
+  const q = $('#a-q'); const hb = $('#a-h'); const mb = $('#a-mail'); const nb = $('#a-none');
+  if (!q) return;
+  if (!sameKey(q, JSON.stringify(td.questions))) fill(q, td.questions.length ? h('div', { class: 'card' }, h('h2', {}, `Questions for you (${td.questions.length})`), h('p', { class: 'lead' }, 'Forms asked these and your profile does not say. Answer each once; it is filled in for you from now on.'), td.questions.map(questionCard)) : null);
+  if (!sameKey(hb, JSON.stringify(td.handoffs))) fill(hb, td.handoffs.length ? h('div', { class: 'card' }, h('h2', {}, `Finish in the browser (${td.handoffs.length})`), h('p', { class: 'lead' }, 'A sign-in, code or check only you can do, or a site that did not work. The form is left filled in.'), td.handoffs.map(handoffCard)) : null);
+  const acts = S.state.actions || [];
+  if (!sameKey(mb, JSON.stringify(acts))) fill(mb, acts.length ? h('div', { class: 'card' }, h('h2', {}, 'From your inbox'), acts.map((e) => h('div', { class: 'ok-line' }, h('span', { class: `tag ${KIND[e.kind]?.[1] || ''}` }, KIND[e.kind]?.[0] || e.kind), h('div', { class: 'grow' }, h('div', { style: 'font-weight:600' }, e.company || e.from), h('div', { class: 'small' }, e.actionNeeded), h('div', { class: 'faint small' }, day(e.date))), h('button', { class: 'btn quiet sm', onclick: async () => { await api(`/api/emails/${e.id}/done`, {}); poll(); } }, 'Done')))) : null);
+  const none = !td.questions.length && !td.handoffs.length && !acts.length;
+  if (!sameKey(nb, String(none))) fill(nb, none ? h('div', { class: 'card' }, h('div', { class: 'empty' }, 'Nothing needs you right now.')) : null);
+};
+
+// Jobs: matches found by search, plus checking a single posting.
+VIEWS.jobs = (root) => {
+  $('#page-sub').textContent = 'Matches found across your sources, best first. Autopilot applies to strong and stretch matches.';
+  const status = h('div', { class: 'msg' });
+  fill($('#top-right'), h('button', { class: 'btn', onclick: async () => { try { await api('/api/search', {}); toast('Searching. Each job shows up here (and on the Dashboard) as soon as it is judged.'); poll(); } catch (x) { toast(x.message); } } }, S.state?.search?.running ? 'Search running…' : 'Find jobs now'));
+  const url = h('input', { placeholder: 'Paste a job link to check fit (or the posting text)' });
+  const out = h('div', { class: 'msg' });
+  fill(root,
+    h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'grow' }, url), h('button', { class: 'btn ghost', onclick: async (e) => {
+      const v = url.value.trim(); if (!v) return;
+      const app = await runTask('/api/eval', /^https?:\/\//.test(v) ? { url: v } : { text: v }, { button: e.target, status: out });
+      url.value = ''; openApp(app.id); go('jobs');
+    } }, 'Check fit')), out, status),
+    h('div', { id: 'j-status' }), h('div', { id: 'j-filters', class: 'filters' }), h('div', { id: 'j-list' }, h('div', { class: 'empty' }, h('span', { class: 'spin' }), ' Loading…')));
+  loadJobs();
+};
+// While a search runs: what it is doing, and the list refreshed each time another job has been judged.
+VIEWS.jobs.live = () => {
+  const s = S.state.search || {}; const n = (s.jobs || []).length;
+  const st = $('#j-status'); if (!st) return;
+  if (!sameKey(st, JSON.stringify([s.running, s.progress, n]))) fill(st, s.running ? h('div', { class: 'now-step', style: 'margin-bottom:12px' }, h('span', { class: 'spin' }), ' ', s.progress || 'Searching…', h('span', { class: 'muted small' }, ` · ${n} judged so far`)) : null);
+  if (VIEWS.jobs.seen !== n) { VIEWS.jobs.seen = n; loadJobs(); }
+};
+async function loadJobs() {
+  S.apps = await api('/api/apps');
+  const f = S.filter.jobs ||= 'matches';
+  const groups = {
+    matches: ['Strong matches', (a) => a.status === 'shortlisted' && a.verdict === 'apply'],
+    stretch: ['Stretch', (a) => a.status === 'shortlisted' && a.verdict === 'stretch'],
+    skipped: ['Not a fit', (a) => a.status === 'skipped'],
+  };
+  const fb = $('#j-filters'); if (!fb) return;
+  fill(fb, Object.entries(groups).map(([id, [label, test]]) => h('button', { class: f === id ? 'on' : '', onclick: () => { S.filter.jobs = id; loadJobs(); } }, label, h('span', { class: 'count' }, S.apps.filter(test).length))));
+  const list = S.apps.filter(groups[f][1]).sort((a, b) => (b.score || 0) - (a.score || 0));
+  fill($('#j-list'), list.length ? h('div', { class: 'list' }, list.map((a) => appItem(a, h('span', { class: `tag ${a.verdict === 'apply' ? 'ok' : a.verdict === 'stretch' ? 'warn' : ''}` }, a.tier || '')))) : h('div', { class: 'empty' }, f === 'skipped' ? 'Nothing filtered out yet.' : 'No matches waiting. Press "Find jobs now", or let autopilot search.'));
+}
+
+// Applications: the tracker.
+VIEWS.applications = (root) => {
+  $('#page-sub').textContent = 'Everything you applied to, and where it stands. Gmail keeps this up to date.';
+  fill(root, h('div', { id: 'a-filters', class: 'filters' }), h('div', { id: 'a-list' }, h('div', { class: 'empty' }, h('span', { class: 'spin' }), ' Loading…')));
+  loadApps();
+};
+async function loadApps() {
+  S.apps = await api('/api/apps');
+  const f = S.filter.apps ||= 'active';
+  const groups = {
+    active: ['In progress', (a) => ['applied', 'interviewing', 'offer'].includes(a.status)],
+    needs: ['Needs you', (a) => a.status === 'needs_attention'],
+    interviewing: ['Interviewing', (a) => a.status === 'interviewing'],
+    offer: ['Offers', (a) => a.status === 'offer'],
+    rejected: ['Closed', (a) => ['rejected', 'withdrawn'].includes(a.status)],
+    all: ['All', (a) => a.status !== 'skipped' && a.status !== 'shortlisted'],
+  };
+  const fb = $('#a-filters'); if (!fb) return;
+  fill(fb, Object.entries(groups).map(([id, [label, test]]) => h('button', { class: f === id ? 'on' : '', onclick: () => { S.filter.apps = id; loadApps(); } }, label, h('span', { class: 'count' }, S.apps.filter(test).length))));
+  const list = S.apps.filter(groups[f][1]).sort((a, b) => String(b.appliedAt || b.updatedAt || '').localeCompare(String(a.appliedAt || a.updatedAt || '')));
+  fill($('#a-list'), list.length ? h('div', { class: 'list' }, list.map((a) => appItem(a))) : h('div', { class: 'empty' }, 'Nothing here yet.'));
+}
+
+// Inbox: job mail from Gmail.
+const KIND = { application_received: ['Received', 'info'], interview_invite: ['Interview', 'ok'], assessment: ['Assessment', 'warn'], rejection: ['Rejected', 'bad'], offer: ['Offer', 'ok'], recruiter_outreach: ['Recruiter', 'info'], job_alert: ['Job alert', ''], other: ['Other', ''] };
+VIEWS.inbox = async (root) => {
+  $('#page-sub').textContent = 'Replies to your applications, read from Gmail (read-only).';
+  const g = await api('/api/gmail');
+  if (!g.connected) return fill(root, gmailSetup(g));
+  const status = h('div', { class: 'msg' });
+  fill($('#top-right'), h('span', { class: 'muted small' }, g.email, g.lastSyncAt ? ` · checked ${ago(g.lastSyncAt)}` : ''), h('button', { class: 'btn ghost', onclick: (e) => runTask('/api/gmail/sync', {}, { button: e.target, status }).then(() => go('inbox')) }, 'Check now'));
+  const emails = await api('/api/emails');
+  fill(root, status, emails.length ? h('div', { class: 'list' }, emails.map((e) => h('div', { class: 'item', style: 'grid-template-columns:96px 1fr auto;cursor:default' },
+    h('span', { class: `tag ${KIND[e.kind]?.[1] || ''}` }, KIND[e.kind]?.[0] || e.kind),
+    h('div', {}, h('div', { class: 't' }, e.company || e.from, e.role ? h('span', { class: 'muted', style: 'font-weight:400' }, ' · ', e.role) : null), h('div', { class: 's' }, e.summary), e.actionNeeded ? h('div', { class: 'small', style: 'color:var(--warn)' }, '→ ', e.actionNeeded) : null, h('div', { class: 'faint small' }, e.subject)),
+    h('div', { style: 'text-align:right' }, h('div', { class: 'faint small' }, day(e.date)),
+      e.app?.id ? h('button', { class: 'btn quiet sm', onclick: () => openApp(e.app.id) }, 'Open application')
+        : ['application_received', 'interview_invite', 'assessment', 'offer', 'rejection'].includes(e.kind) ? h('button', { class: 'btn ghost sm', onclick: async () => { await api(`/api/emails/${e.id}/track`, {}); toast('Added to your applications.'); go('inbox'); } }, 'Track this') : null))))
+    : h('div', { class: 'empty' }, 'No job-related email in the last 30 days yet.'));
+};
+function gmailSetup(g) {
+  const c = { clientId: '', clientSecret: '' };
+  const out = h('div', { class: 'msg' });
+  return h('div', { class: 'card', style: 'max-width:720px' },
+    h('h2', {}, 'Connect Gmail'), h('p', { class: 'lead' }, 'ApplyPilot reads only job-related mail (confirmations, interview invites, assessments, rejections, offers) to keep your tracker current, and reads verification codes sites send while it applies. Read-only: it can never send, delete or change mail. Everything stays on this computer.'),
+    g.clientSet ? null : h('div', {},
+      h('ol', { class: 'small muted', style: 'padding-left:18px' },
+        h('li', {}, 'Open ', h('a', { href: 'https://console.cloud.google.com/apis/credentials', target: '_blank', rel: 'noopener' }, 'Google Cloud credentials'), ', create a project if asked, and enable the Gmail API.'),
+        h('li', {}, 'Create credentials → OAuth client ID → Application type "Desktop app".'),
+        h('li', {}, 'On the OAuth consent screen, add your own Gmail address as a test user.'),
+        h('li', {}, 'Paste the client ID and secret here. This is a one-time setup.')),
+      h('div', { class: 'grid2' }, field('Client ID', text(c, 'clientId', { placeholder: '….apps.googleusercontent.com' })), field('Client secret', text(c, 'clientSecret', { type: 'password' })))),
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: async () => {
+      try {
+        if (!g.clientSet) await api('/api/gmail/client', c);
+        const { url } = await api('/api/gmail/auth', {});
+        window.open(url, '_blank', 'noopener');
+        out.className = 'msg'; fill(out, h('span', { class: 'spin' }), ' Finish signing in with Google in the new tab, then come back here.');
+        const t = setInterval(async () => { const s = await api('/api/gmail'); if (s.connected) { clearInterval(t); toast(`Gmail connected: ${s.email}`); go(S.page); } }, 2500);
+      } catch (e) { out.className = 'msg err'; out.textContent = e.message; }
+    } }, 'Sign in with Google')), out);
+}
+
+// Sources: where jobs come from.
+VIEWS.sources = async (root) => {
+  $('#page-sub').textContent = 'ApplyPilot searches these for you with your roles and locations. You never paste portal links.';
+  const d = S.sources = await api('/api/sources');
+  const groups = [
+    ['Job APIs and feeds', (s) => s.kind === 'api' || s.kind === 'rss', 'Searched directly; fast and reliable.'],
+    ['Portals read in the ApplyPilot browser', (s) => (s.kind === 'browser' || s.kind === 'page') && !s.custom, 'Read in your own browser session at a low, human pace. Sign in once where a portal needs it.'],
+    ['Added by you', (s) => s.custom, 'Niche boards, company career pages or a search URL with {query}.'],
+  ];
+  const toggleSrc = async (s, on) => { await api('/api/sources/toggle', { id: s.id, enabled: on }).catch((e) => toast(e.message)); };
+  const row = (s) => {
+    const keys = Object.fromEntries((s.missingKeys || []).map((k) => [k, '']));
+    return h('div', { class: 'ok-line' }, toggle({ on: s.enabled }, 'on', (on) => toggleSrc(s, on)),
+      h('div', { class: 'grow' }, h('div', {}, h('b', {}, s.name), ' ', (s.regions || s.countries || []).slice(0, 6).map((r) => h('span', { class: 'tag', style: 'margin-left:4px' }, r)), s.loginRequired ? h('span', { class: 'tag warn', style: 'margin-left:4px', title: 'Needs an account, so autopilot does not search it on its own' }, 'needs sign-in') : null, s.role === 'discovery-only' ? h('span', { class: 'tag info', style: 'margin-left:4px', title: 'Jobs found here are applied to on the company site' }, 'discovery only') : null, s.ready ? null : h('span', { class: 'tag warn', style: 'margin-left:4px' }, 'needs a free key')),
+        s.policyNote || s.homepage ? h('div', { class: 'small muted' }, s.homepage ? h('a', { href: s.homepage, target: '_blank', rel: 'noopener' }, s.homepage.replace(/^https?:\/\/(www\.)?/, '')) : null, s.policyNote ? ` · ${s.policyNote.slice(0, 140)}` : '') : null,
+        s.missingKeys?.length ? h('div', { class: 'row', style: 'margin-top:6px' }, s.missingKeys.map((k) => h('div', { class: 'grow' }, h('input', { placeholder: k, oninput: (e) => (keys[k] = e.target.value) }))),
+          s.api?.docs ? h('a', { href: s.api.docs, target: '_blank', rel: 'noopener', class: 'small' }, 'Get a key') : null,
+          h('button', { class: 'btn sm', onclick: async () => { await api('/api/sources/keys', keys).catch((e) => toast(e.message)); go('sources'); } }, 'Save key')) : null),
+      (s.loginRequired || s.kind === 'browser') && s.homepage ? h('button', { class: 'btn quiet sm', onclick: () => api('/api/browser/signin', { url: s.homepage }).then(() => toast('Opened in the ApplyPilot browser.')) }, 'Open') : null,
+      s.custom ? h('button', { class: 'btn quiet sm', onclick: async () => { await api('/api/sources/remove', { id: s.id }).catch((e) => toast(e.message)); go('sources'); } }, 'Remove') : null);
+  };
+  const boardsOn = !d.settings.disabled.includes('company-boards');
+  const plan = await api('/api/plan').catch(() => null);
+  fill(root,
+    plan ? h('div', { class: 'card' }, h('h2', {}, 'Your search, country by country'), h('p', { class: 'lead' }, 'From the countries in your profile. Each round autopilot opens these job sites one after another in a single AutoForms browser tab and searches them for your roles.'), planView(plan)) : null,
+    h('div', { class: 'card' }, h('div', { class: 'ok-line' }, toggle({ on: boardsOn }, 'on', (on) => toggleSrc({ id: 'company-boards' }, on)),
+      h('div', { class: 'grow' }, h('b', {}, `Company career sites (${d.companies} companies)`), h('div', { class: 'small muted' }, `Applies on the company's own site, not a middleman. Each round checks ${d.settings.companiesPerRun > 0 ? `${d.settings.companiesPerRun} companies in your countries, rotating through the list` : 'every company in your countries'}. Systems: ${d.ats.join(', ') || '—'}.`)))),
+    groups.map(([title, test, lead]) => { const list = d.sources.filter(test); return list.length || title.startsWith('Added') ? h('div', { class: 'card' }, h('h2', {}, title), h('p', { class: 'lead' }, lead), list.length ? list.map(row) : h('div', { class: 'muted small' }, 'None yet.')) : null; }),
+    registersCard(),
+    addPortalCard(d));
+};
+// Where autopilot searches, country by country. The person only names countries; this shows what that turns into.
+function planView(plan) {
+  if (!plan.countries.length) return h('p', { class: 'muted' }, 'Add a country to see where ApplyPilot will search.');
+  const list = (names, max = 8) => names.length ? [names.slice(0, max).join(', '), names.length > max ? ` and ${names.length - max} more` : ''].join('') : '—';
+  return h('div', {},
+    plan.countries.map((c) => h('div', { class: 'plan-row' },
+      h('div', { class: 'plan-head' }, h('b', {}, c.name), c.home ? h('span', { class: 'tag info' }, 'home') : null, h('span', { class: 'small muted' }, `searching in ${c.place}`),
+        c.needsSponsor ? h('span', { class: 'tag', title: 'Jobs here are kept only when the employer can sponsor your visa' }, 'visa sponsorship required') : null),
+      h('div', { class: 'plan-grid small' },
+        h('span', { class: 'muted' }, 'Job sites in the browser'), h('span', {}, list(c.portals.filter((p) => !p.signIn).map((p) => p.name + (p.discoveryOnly ? ' (find only)' : ''))),
+          c.portals.some((p) => p.signIn) ? h('span', { class: 'muted' }, ` · after you sign in: ${c.portals.filter((p) => p.signIn).map((p) => p.name).join(', ')}`) : null),
+        h('span', { class: 'muted' }, 'Job APIs'), h('span', {}, list(c.apis)),
+        h('span', { class: 'muted' }, 'Company career sites'), h('span', {}, c.companies ? `${c.companies} companies, every round` : '—'),
+        c.home ? null : h('span', { class: 'muted' }, 'Visa sponsor check'), c.home ? null : h('span', {}, c.register ? `Official list: ${c.register}, plus what the posting says` : 'What the posting says (no official list for this country)')))),
+    plan.unknown?.length ? h('div', { class: 'msg err' }, `Not recognised as a country: ${plan.unknown.join(', ')}. Use the full English name, e.g. United Kingdom.`) : null,
+    plan.everywhere.length ? h('p', { class: 'small muted', style: 'margin-top:10px' }, `Also, for remote roles: ${list(plan.everywhere, 6)}.`) : null);
+}
+function registersCard() {
+  const box = h('div', { class: 'card' }, h('h2', {}, 'Visa sponsor lists'), h('p', { class: 'lead' }, 'Official government lists of employers that can sponsor a work visa. Jobs abroad are checked against them (and against what the posting says); they refresh weekly.'));
+  const body = h('div', { class: 'muted small' }, 'Loading…');
+  box.append(body);
+  api('/api/registers').then((rs) => fill(body, rs.map((r) => h('div', { class: 'ok-line' },
+    h('div', { class: 'grow' }, h('b', {}, r.label), ' ', h('span', { class: 'tag' }, r.country), r.licence ? h('span', { class: 'tag info', style: 'margin-left:4px', title: 'Only listed employers can sponsor; others are skipped unless the posting offers sponsorship' }, 'licence list') : null,
+      h('div', { class: 'small muted' }, r.size ? `${r.size.toLocaleString()} employers · updated ${new Date(r.fetchedAt).toLocaleDateString()}` : 'Downloaded the first time a job in this country is checked')),
+    h('button', { class: 'btn quiet sm', onclick: () => api('/api/registers/refresh', { country: r.country }).then(() => toast('Refreshing in the background.')).catch((e) => toast(e.message)) }, r.size ? 'Refresh' : 'Download'))))).catch((e) => fill(body, e.message));
+  return box;
+}
+
+function addPortalCard(d) {
+  const p = { kind: 'page', name: '', url: '', ats: d.ats[0] || 'greenhouse', slug: '', regions: [] };
+  const out = h('div', { class: 'msg' });
+  const body = h('div');
+  const draw = () => fill(body,
+    field('What is it?', one(['page', 'browser', 'board'], p, 'kind', { page: 'A careers page', browser: 'A job site search', board: 'A company on an ATS' })),
+    h('div', { class: 'grid2' }, field('Name', text(p, 'name', { placeholder: 'e.g. Hasjob, Acme careers' })),
+      p.kind === 'board' ? h('div', { class: 'grid2' }, field('System', sel(p, 'ats', d.ats)), field('Board slug', text(p, 'slug', { placeholder: 'e.g. razorpay' })))
+        : field(p.kind === 'browser' ? 'Search URL with {query}' : 'Careers page URL', text(p, 'url', { placeholder: p.kind === 'browser' ? 'https://site.com/jobs?q={query}&l={location}' : 'https://acme.com/careers' }))),
+    field('Countries (optional)', chips(p.regions, { placeholder: 'IN, US, EU, remote…' })));
+  body.addEventListener('click', (e) => { if (e.target.closest('.pick')) setTimeout(draw); });
+  draw();
+  return h('div', { class: 'card' }, h('h2', {}, 'Add a source'), h('p', { class: 'lead' }, 'Know a niche board or a company you want watched? Add it and every round includes it.'), body,
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: async () => { try { await api('/api/sources/add', p); toast('Added.'); go('sources'); } catch (e) { out.className = 'msg err'; out.textContent = e.message; } } }, 'Add source')), out);
+}
+
+// Profile & answers
+// The resume: what was read from it, and the PDF every application form gets. Replacing it re-reads everything
+// and fills any answer that is still blank; answers you already gave are kept.
+function resumeCard(p) {
+  const status = h('div', { class: 'msg' });
+  const input = h('input', { type: 'file', accept: '.pdf,.docx,.md,.txt', hidden: true, onchange: () => input.files[0] && replace(input.files[0]) });
+  async function replace(file) {
+    if (file.size > 8e6) return toast('That file is over 8 MB.');
+    const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(file); });
+    try { await runTask('/api/profile', { resumeBase64: b64, resumeName: file.name }, { status, done: 'Read. Your profile and blank answers are filled in.' }); await poll(); go('profile'); } catch { /* shown */ }
+  }
+  const line = (label, v) => (v ? h('div', { class: 'small' }, h('span', { class: 'muted' }, label, ': '), v) : null);
+  if (!p) return h('div', { class: 'card' }, h('h2', {}, 'Your resume'), h('p', { class: 'lead' }, 'Upload it and ApplyPilot fills in your profile and the answers forms ask.'), h('button', { class: 'btn', onclick: () => input.click() }, 'Upload resume'), input, status);
+  const c = p.contact || {};
+  return h('div', { class: 'card' },
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('h2', {}, p.name || 'You'), h('div', { class: 'muted' }, p.headline || '')),
+      p.resumePdf ? h('a', { class: 'btn ghost sm', href: '/resume.pdf', target: '_blank' }, 'View PDF') : h('button', { class: 'btn ghost sm', onclick: (e) => runTask('/api/resume/pdf', {}, { button: e.target, status, done: 'PDF ready.' }).then(() => poll().then(() => go('profile'))).catch(() => {}) }, 'Make PDF'),
+      h('button', { class: 'btn ghost sm', onclick: () => input.click() }, 'Replace resume'), input),
+    h('div', { class: 'grid2', style: 'margin-top:12px' },
+      h('div', {}, line('Email', p.email), line('Phone', c.phone), line('Location', c.location), (c.links || []).length ? line('Links', c.links.join(' · ')) : null),
+      h('div', {}, (p.roles || []).length ? line('Recent roles', p.roles.join('; ')) : null, (p.education || []).length ? line('Education', p.education.join('; ')) : null)),
+    h('div', { class: 'pick', style: 'margin-top:10px' }, p.skills.slice(0, 24).map((x) => h('span', { class: 'tag' }, x))),
+    h('div', { class: 'small faint', style: 'margin-top:10px' }, p.resumePdf ? `Forms get ${p.resumePdf}` : `Read from ${p.resume}. A PDF copy is made the first time a form needs it.`), status);
+}
+VIEWS.profile = async (root) => {
+  $('#page-sub').textContent = 'What ApplyPilot knows about you and uses on every application.';
+  const ob = S.ob = await api('/api/onboarding');
+  const p = S.state?.profile;
+  const out = h('div', { class: 'msg' });
+  const save = async (e) => { e.target.disabled = true; try { await api('/api/onboarding', { preferences: ob.preferences, answers: ob.answers }); out.className = 'msg ok'; out.textContent = 'Saved.'; toast('Saved.'); } catch (x) { out.className = 'msg err'; out.textContent = x.message; } e.target.disabled = false; };
+  fill($('#top-right'), h('button', { class: 'btn', onclick: save }, 'Save changes'));
+  fill(root,
+    resumeCard(p),
+    out,
+    h('div', { class: 'card' }, h('h2', {}, 'What you are looking for'), prefsEditor(ob)),
+    h('div', { class: 'card' }, h('h2', {}, 'Your rules'), h('p', { class: 'lead' }, 'Jobs that break these are never applied to.'), rulesEditor(ob)),
+    h('div', { class: 'card' }, h('h2', {}, 'Answers to common application questions'), h('p', { class: 'lead' }, 'Filled into every form. Correct anything here and it is used from the next application on.'), answersEditor(ob)),
+    h('div', { class: 'card' }, h('h2', {}, 'Answers you gave along the way'), h('p', { class: 'lead' }, 'Questions forms asked that were not covered above. Never asked twice.'),
+      ob.extraAnswers.length ? h('table', { class: 't' }, h('tbody', {}, ob.extraAnswers.map((x) => h('tr', {}, h('td', {}, x.question), h('td', {}, h('b', {}, x.answer)), h('td', { style: 'text-align:right' }, h('button', { class: 'btn quiet sm', onclick: async () => { await api('/api/answers/forget', { question: x.question }); go('profile'); } }, 'Forget'))))))
+        : h('div', { class: 'muted small' }, 'None yet.')));
+};
+
+function prefsEditor(ob) {
+  const p = ob.preferences;
+  for (const k of ['roles', 'titleKeywords', 'avoidTitleKeywords', 'countries', 'cities', 'excludeCompanies']) p[k] = Array.isArray(p[k]) ? p[k] : [];
+  p.stack ||= { love: [], avoid: [] }; p.stack.love ||= []; p.stack.avoid ||= [];
+  p.remote ||= 'any';
+  return h('div', {},
+    h('div', { class: 'grid2' },
+      field('Countries', chips(p.countries, { placeholder: 'e.g. India, Germany' }), 'Just the countries: every job site, job API and company career site for them is searched for you.'),
+      field('Cities (optional)', chips(p.cities, { placeholder: 'Leave empty for anywhere in those countries' }), 'Used in your home country only.')),
+    field('Roles to search for', chips(p.roles, { placeholder: 'e.g. Backend Engineer' }), 'The titles searched on every source. Most important first.'),
+    field('Work setup', one(Object.keys(ob.options.remote), p, 'remote', ob.options.remote)),
+    h('div', { class: 'grid2' },
+      field('A matching title contains…', chips(p.titleKeywords, { lower: true, placeholder: 'e.g. backend, platform' })),
+      field('Skip titles containing…', chips(p.avoidTitleKeywords, { lower: true, placeholder: 'e.g. principal, manager' }))),
+    h('div', { class: 'grid2' },
+      field('Level', text(p, 'seniority', { placeholder: 'e.g. senior IC' })),
+      field('Companies to never apply to', chips(p.excludeCompanies, { placeholder: 'e.g. your current employer' }))),
+    field('Tech you enjoy', chips(p.stack.love)),
+    field('Where you want your career to go (optional)', area(p, 'goals', { style: 'min-height:60px' })));
+}
+
+function rulesEditor(ob) {
+  const p = ob.preferences;
+  const r = p.fitRules = { ...ob.fitDefaults, ...(p.fitRules || {}) };
+  for (const k of ['excludeRoleTypes', 'jobTypesHome', 'jobTypesAbroad']) r[k] = Array.isArray(r[k]) ? r[k] : [];
+  const yrs = { v: r.maxRequiredYears ?? '' };
+  return h('div', {},
+    h('div', { class: 'grid2' },
+      field('Skip jobs asking for more than … years', h('input', { type: 'number', min: 0, max: 40, value: yrs.v, oninput: (e) => (r.maxRequiredYears = e.target.value === '' ? null : Number(e.target.value)) }), 'Defaults to your own experience.'),
+      field('Minimum pay', text(r, 'payFloor', { placeholder: 'e.g. 30 LPA or $120k' }), 'Jobs that state lower pay are skipped. Defaults to your current pay.')),
+    field('Never apply to these kinds of roles', pick([...new Set([...ob.options.roleTypes, ...r.excludeRoleTypes])], r.excludeRoleTypes)),
+    h('div', { class: 'grid2' },
+      field('Your home country', text(r, 'homeCountry', { placeholder: 'e.g. India' })),
+      field('Job types at home', pick(ob.options.jobTypes, r.jobTypesHome))),
+    field('Job types abroad', pick(ob.options.jobTypes, r.jobTypesAbroad)),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.abroadRequiresSponsorship, onchange: (e) => (r.abroadRequiresSponsorship = e.target.checked) }), 'Abroad, only jobs that can sponsor a visa'));
+}
+
+function answersEditor(ob) {
+  const a = ob.answers;
+  const groups = [...new Set(ob.questions.map((q) => q.group))];
+  return h('div', {}, groups.map((g) => h('div', {}, h('div', { class: 'group-title' }, g),
+    h('div', { class: 'grid2' }, ob.questions.filter((q) => q.group === g).map((q) => field(q.label,
+      q.type === 'select' && !q.free ? sel(a, q.id, q.options) : q.type === 'textarea' ? area(a, q.id) : text(a, q.id, { type: q.type === 'number' ? 'text' : q.type === 'url' ? 'url' : 'text', list: q.free ? `dl-${q.id}` : null }),
+      q.help)), ob.questions.filter((q) => q.free).map((q) => h('datalist', { id: `dl-${q.id}` }, q.options.map((o) => h('option', { value: o }))))))));
+}
+
+// Settings
+VIEWS.settings = async (root) => {
+  $('#page-sub').textContent = 'How ApplyPilot connects, how much it does on its own, and the browser it applies in.';
+  const ap = await api('/api/autopilot');
+  const s = { dailyCap: ap.dailyCap, perCompany30d: ap.perCompany30d, everyHours: ap.everyHours, evaluatePerRun: ap.evaluatePerRun, stepsPerApplication: ap.stepsPerApplication, browserPortals: ap.browserPortals, stretch: ap.include.includes('stretch') };
+  const out = h('div', { class: 'msg' });
+  const g = await api('/api/gmail');
+  fill(root,
+    h('div', { class: 'card' }, h('h2', {}, 'Autopilot'), h('p', { class: 'lead' }, 'No limits by default: every job that fits your rules is applied to. Put a number in a box only if you want a cap (0 or empty = no limit).'),
+      h('div', { class: 'grid2' },
+        field('Applications per day, at most', h('input', { type: 'number', min: 0, placeholder: 'No limit', value: s.dailyCap || '', oninput: (e) => (s.dailyCap = Number(e.target.value) || 0) })),
+        field('Per company in 30 days, at most', h('input', { type: 'number', min: 0, placeholder: 'No limit', value: s.perCompany30d || '', oninput: (e) => (s.perCompany30d = Number(e.target.value) || 0) })),
+        field('Run a round every … hours', h('input', { type: 'number', min: 1, max: 48, value: s.everyHours, oninput: (e) => (s.everyHours = Number(e.target.value)) })),
+        field('Jobs judged per round', h('input', { type: 'number', min: 0, placeholder: 'All that pass your filters', value: s.evaluatePerRun || '', oninput: (e) => (s.evaluatePerRun = Number(e.target.value) || 0) })),
+        field('Browser steps per application, at most', h('input', { type: 'number', min: 0, placeholder: 'No limit', value: s.stepsPerApplication || '', oninput: (e) => (s.stepsPerApplication = Number(e.target.value) || 0) }))),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.stretch, onchange: (e) => (s.stretch = e.target.checked) }), 'Also apply to stretch matches (worth a try, with some gaps)'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.browserPortals, onchange: (e) => (s.browserPortals = e.target.checked) }), 'Search the big portals in the ApplyPilot browser too'),
+      h('button', { class: 'btn', onclick: async () => { await api('/api/autopilot', { dailyCap: s.dailyCap, perCompany30d: s.perCompany30d, everyHours: s.everyHours, evaluatePerRun: s.evaluatePerRun, stepsPerApplication: s.stepsPerApplication, browserPortals: s.browserPortals, include: s.stretch ? ['apply', 'stretch'] : ['apply'] }); out.className = 'msg ok'; out.textContent = 'Saved.'; } }, 'Save'), out),
+    h('div', { class: 'card' }, h('h2', {}, 'The ApplyPilot browser'), h('p', { class: 'lead' }, 'Applications are filled in a separate Chrome profile (the AutoForms one) that stays minimized unless you turn on "Show the browser while it works" on the Dashboard. Sign in to Google there once, so sites that offer "Continue with Google" never stop to ask, and to any portal you want searched.'),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: () => api('/api/browser/signin', { url: 'https://accounts.google.com/' }).then(() => toast('Opened. Sign in, then close the window.')) }, 'Sign in to Google there'),
+        h('button', { class: 'btn ghost', onclick: () => api('/api/browser/signin', { url: 'https://www.linkedin.com/login' }).then(() => toast('Opened.')) }, 'Sign in to LinkedIn there'))),
+    h('div', { class: 'card' }, h('h2', {}, 'Gmail'), g.connected ? h('div', { class: 'row' }, h('div', { class: 'grow' }, 'Connected as ', h('b', {}, g.email), h('div', { class: 'small muted' }, g.lastSyncAt ? `Last checked ${ago(g.lastSyncAt)}` : 'Not checked yet')), h('button', { class: 'btn danger', onclick: async () => { await api('/api/gmail/disconnect', {}); go('settings'); } }, 'Disconnect')) : h('button', { class: 'btn ghost', onclick: () => go('inbox') }, 'Connect Gmail')),
+    h('div', { class: 'card' }, h('h2', {}, 'Model connection'), h('p', { class: 'lead' }, 'The AI that reads postings, judges fit and fills forms. No API key needed if you use Claude Code, GitHub Copilot or a local model.'), connectPanel()),
+    h('div', { class: 'card' }, h('h2', {}, 'Activity log'), h('p', { class: 'lead' }, 'Every action taken on your behalf.'), h('div', { id: 's-audit' }, h('span', { class: 'spin' }))));
+  api('/api/audit').then((rows) => fill($('#s-audit'), h('table', { class: 't' }, h('tbody', {}, rows.slice(0, 60).map((r) => h('tr', {}, h('td', { class: 'faint', style: 'white-space:nowrap' }, `${day(r.at)} ${clock(r.at)}`), h('td', {}, r.event || r.type || ''), h('td', { class: 'small muted' }, JSON.stringify(r.data || r.details || Object.fromEntries(Object.entries(r).filter(([k]) => !['at', 'event', 'type'].includes(k)))).slice(0, 200))))))));
+};
+
+// ---------- model connection (used in settings and the wizard) ----------
+const FIELD_INFO = {
+  APPLYPILOT_MODEL: ['Claude model', 'claude-opus-5-5'], COPILOT_MODEL: ['Copilot model (blank = default)', 'e.g. claude-sonnet-5.5'],
+  LOCAL_BASE_URL: ['Server URL', 'http://localhost:11434/v1'], LOCAL_MODEL: ['Model', 'qwen2.5:7b'], LOCAL_API_KEY: ['API key (usually not needed)', ''],
+  ANTHROPIC_API_KEY: ['Anthropic API key', 'sk-ant-…'], OPENAI_BASE_URL: ['Base URL (up to /v1)', 'https://api.openai.com/v1'], OPENAI_API_KEY: ['API key', ''],
+  OPENAI_MODEL: ['Model or deployment', ''], OPENAI_API_VERSION: ['API version (Azure only)', ''], OPENAI_AUTH_HEADER: ['Key header (authorization or api-key)', 'authorization'],
+};
+const BLURB = {
+  'claude-code': 'Your signed-in Claude Code. Best quality; reads PDF resumes.', copilot: 'Your signed-in GitHub Copilot CLI. About 25 s per step.',
+  local: 'Runs on this computer; nothing leaves it. Small models are less accurate.', api: 'Anthropic API key. Fastest.',
+  openai: 'OpenAI, Azure OpenAI or a compatible gateway.', mock: 'Canned answers, to look around. Not real advice.',
+};
+// Models offered for the Claude connections (Claude Code CLI and Anthropic API). Any other saved id is kept.
+const CLAUDE_MODELS = [['claude-opus-5-5', 'Claude Opus 5.5 (best quality)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (faster)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (fastest)']];
+const modelSel = (obj, key) => {
+  if (!obj[key]) obj[key] = CLAUDE_MODELS[0][0];
+  const list = CLAUDE_MODELS.some(([id]) => id === obj[key]) ? CLAUDE_MODELS : [[obj[key], obj[key]], ...CLAUDE_MODELS];
+  return h('select', { onchange: (e) => (obj[key] = e.target.value) }, list.map(([id, label]) => h('option', { value: id, selected: id === obj[key] }, label)));
+};
+function connectPanel({ onReady } = {}) {
+  const box = h('div', {}, h('div', { class: 'muted small' }, h('span', { class: 'spin' }), ' Looking for Claude Code, Copilot and local models on this computer…'));
+  const draw = async () => {
+    S.detect ||= await api('/api/detect').catch(() => ({}));
+    const d = S.detect; const conn = () => S.state.connection; const c = conn();
+    let chosen = c.backend;
+    const vals = {}; // per connection, so a value typed for one never leaks into another
+    const ready = (id) => (id === 'claude-code' ? d.claude : id === 'copilot' ? d.copilot : id === 'local' ? d.ollama || d.lmstudio : id === 'mock');
+    const found = (id) => (id === 'claude-code' ? (d.claude ? ['ok', 'installed'] : ['bad', 'not found']) : id === 'copilot' ? (d.copilot ? ['ok', 'installed'] : ['bad', 'not found']) : id === 'local' ? (d.ollama ? ['ok', `Ollama · ${d.ollama.models.length} models`] : d.lmstudio ? ['ok', 'LM Studio'] : ['warn', 'no server running']) : id === 'mock' ? ['', 'demo'] : ['', 'needs a key']);
+    const current = h('div', { class: 'msg' }); const fieldsBox = h('div'); const opts = h('div', { class: 'opts' }); const out = h('div', { class: 'msg' });
+    const drawCurrent = () => { const n = conn(); fill(current, 'In use now: ', h('b', {}, n.connections[n.backend]?.label || n.backend), n.model ? ` · ${n.model}` : ''); };
+    const valsFor = (id) => {
+      const v = (vals[id] ||= {});
+      for (const k of c.connections[id].fields) v[k] ??= typeof conn().values[k] === 'object' ? '' : conn().values[k] || '';
+      if (id === 'local' && !v.LOCAL_BASE_URL) v.LOCAL_BASE_URL = d.ollama?.baseUrl || d.lmstudio?.baseUrl || '';
+      if (id === 'local' && !v.LOCAL_MODEL) v.LOCAL_MODEL = (d.ollama?.models || d.lmstudio?.models || []).find((m) => /qwen|llama|gemma|mistral/i.test(m)) || '';
+      return v;
+    };
+    const drawOpts = () => fill(opts, Object.entries(c.connections).map(([id, v]) => { const [cls, note] = found(id); return h('button', { type: 'button', class: `opt ${chosen === id ? 'on' : ''}`, onclick: () => pick(id) }, h('b', {}, v.label), h('span', { class: `tag ${cls}` }, note), ' ', conn().backend === id ? h('span', { class: 'tag ok' }, 'in use') : null, h('small', {}, BLURB[id])); }));
+    const drawFields = () => {
+      const def = c.connections[chosen]; const v = valsFor(chosen);
+      const input = (k) => (k === 'APPLYPILOT_MODEL' ? modelSel(v, k)
+        : k === 'LOCAL_MODEL' && (d.ollama || d.lmstudio) ? sel(v, k, (d.ollama?.models || d.lmstudio?.models))
+        : text(v, k, { placeholder: typeof conn().values[k] === 'object' && conn().values[k].set ? '•••• saved (leave blank to keep)' : FIELD_INFO[k]?.[1] || '', type: /KEY$/.test(k) ? 'password' : 'text' }));
+      const label = chosen === conn().backend ? 'Save and test' : `Switch to ${def.label}`;
+      fill(fieldsBox, def.fields.length ? h('div', { class: 'grid2', style: 'margin-top:14px' }, def.fields.map((k) => field(FIELD_INFO[k]?.[0] || k, input(k)))) : null,
+        h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn', onclick: (e) => save(e.target) }, label)));
+    };
+    // Saves the choice, then checks it with one short question. A failed check offers the way back.
+    const save = async (button) => {
+      const before = conn().backend; const target = chosen;
+      try {
+        await api('/api/connection', { APPLYPILOT_BACKEND: target, ...valsFor(target) });
+        delete vals[target]; // show what was saved (model names are normalised)
+        await poll(); drawCurrent(); drawOpts(); drawFields();
+        const r = await runTask('/api/connection/test', {}, { button, status: out });
+        out.className = 'msg ok'; out.textContent = `Connected to ${c.connections[target].label} in ${r.seconds}s: ${r.reply}`;
+        onReady?.();
+      } catch (e) {
+        if (!out.textContent) { out.className = 'msg err'; out.textContent = e.message; }
+        if (before !== target) out.append(' ', h('button', { class: 'btn ghost', onclick: () => { chosen = before; drawOpts(); drawFields(); save(); } }, `Switch back to ${c.connections[before].label}`));
+      }
+    };
+    // One click switches to anything that needs nothing typed (an installed CLI, a running local server, the demo).
+    const pick = (id) => {
+      chosen = id; drawOpts(); drawFields(); out.className = 'msg'; out.textContent = '';
+      const keyed = c.connections[id].fields.some((k) => /KEY$/.test(k) && !(typeof conn().values[k] === 'object' && conn().values[k].set));
+      if (id !== conn().backend && ready(id) && !keyed) save();
+    };
+    drawCurrent(); drawOpts(); drawFields();
+    fill(box, current, h('p', { class: 'small muted' }, 'Click a connection to switch to it. ApplyPilot sends one short test question to check that it answers.'), opts, fieldsBox, out,
+    d.autoforms ? h('div', { class: 'small muted', style: 'margin-top:10px' }, h('span', { class: `tag ${d.autoforms.ok ? 'ok' : 'bad'}` }, d.autoforms.ok ? 'Browser automation ready' : 'AutoForms missing'), ' ', h('span', { class: `tag ${d.chrome ? 'ok' : 'bad'}` }, d.chrome ? 'Chrome found' : 'Chrome not found')) : null);
+  };
+  const wait = () => (S.state ? draw() : setTimeout(wait, 300));
+  wait();
+  return box;
+}
+
+// ---------- application drawer ----------
+async function openApp(id) {
+  const root = $('#drawer-root');
+  const close = () => fill(root);
+  fill(root, h('div', { class: 'scrim', onclick: close }), h('div', { class: 'drawer' }, h('span', { class: 'spin' })));
+  const a = await api(`/api/apps/${id}`).catch((e) => { toast(e.message); close(); });
+  if (!a) return;
+  const f = a.fit || {};
+  const out = h('div', { class: 'msg' });
+  const reopen = () => openApp(id);
+  const canApply = ['shortlisted', 'needs_attention', 'skipped'].includes(a.status) && (a.job.applyUrl || a.job.url || a.job.native);
+  const auto = { on: true };
+  fill(root, h('div', { class: 'scrim', onclick: close }), h('div', { class: 'drawer' }, h('button', { class: 'x', onclick: close }, '×'),
+    h('div', { class: 'muted small' }, [a.job.location, a.job.source, a.job.salary].filter(Boolean).join(' · ')),
+    h('h2', {}, a.title), h('div', { style: 'font-size:15px;margin:2px 0 10px' }, a.company),
+    h('div', { class: 'row' }, statusTag(a.status), a.score != null ? h('span', { class: 'tag' }, `fit ${a.score}`) : null, a.tier ? h('span', { class: `tag ${a.verdict === 'apply' ? 'ok' : a.verdict === 'stretch' ? 'warn' : ''}` }, a.tier) : null, a.appliedAt ? h('span', { class: 'tag ok' }, `applied ${day(a.appliedAt)}`) : null, a.flags.map((x) => h('span', { class: `tag ${/^visa: /.test(x) ? 'ok' : 'warn'}`, title: x }, x.length > 90 ? `${x.slice(0, 88)}…` : x))),
+    h('div', { class: 'row', style: 'margin-top:16px' },
+      canApply ? h('button', { class: 'btn', onclick: (e) => runTask(`/api/apps/${id}/apply`, { auto: auto.on }, { button: e.target, status: out }).then(reopen) }, 'Apply now') : null,
+      canApply ? h('label', { class: 'check small muted', style: 'margin:0' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (auto.on = e.target.checked) }), 'submit without asking') : null,
+      a.job.url ? h('a', { class: 'btn ghost', href: a.job.url, target: '_blank', rel: 'noopener' }, 'Open posting') : null,
+      h('select', { style: 'width:auto', onchange: async (e) => { await api(`/api/apps/${id}/status`, { status: e.target.value, note: 'set by me' }); poll(); reopen(); } }, Object.entries(STATUS).map(([k, [l]]) => h('option', { value: k, selected: k === a.status }, l))),
+      ['applied', 'interviewing'].includes(a.status) ? h('button', { class: 'btn ghost', onclick: async (e) => { const r = await runTask(`/api/apps/${id}/prep`, {}, { button: e.target, status: out }); fill(prep, h('h3', {}, 'Interview prep'), h('pre', { class: 'doc' }, r.markdown)); } }, 'Interview prep') : null),
+    out,
+    (a.questions || []).filter((q) => !q.answeredAt).length ? h('div', { style: 'margin-top:16px' }, needsCard({ id: a.id, company: a.company, title: a.title, questions: a.questions.filter((q) => !q.answeredAt).map((q) => q.question), reason: a.lastOutcome?.notes || '', url: a.job.url })) : a.lastOutcome?.notes ? h('div', { class: 'needs', style: 'margin-top:16px' }, h('b', {}, 'Last attempt: '), a.lastOutcome.notes) : null,
+    f.why ? [h('h3', {}, 'Why it fits'), h('p', { style: 'margin:0' }, f.why), f.angle ? h('p', { class: 'muted' }, h('b', {}, 'Lead with: '), f.angle) : null] : null,
+    f.dealbreakersHit?.length ? [h('h3', {}, 'Breaks your rules'), h('ul', {}, f.dealbreakersHit.map((x) => h('li', {}, x)))] : null,
+    f.requirements?.length ? [h('h3', {}, 'Requirements'), f.requirements.map((r) => h('div', { class: 'req' }, h('span', { class: `tag ${r.match === 'strong' ? 'ok' : r.match === 'none' ? 'bad' : 'warn'}` }, r.match), h('div', {}, h('b', {}, r.requirement), r.importance === 'nice' ? h('span', { class: 'faint' }, ' (nice to have)') : null, h('div', { class: 'small muted' }, r.evidence))))] : null,
+    f.gapsToAddress?.length ? [h('h3', {}, 'Gaps to address'), h('ul', {}, f.gapsToAddress.map((x) => h('li', {}, x)))] : null,
+    a.tailoring ? [h('h3', {}, 'Cover note'), h('pre', { class: 'doc' }, a.tailoring.coverNote), a.tailoring.screeningAnswers?.length ? [h('h3', {}, 'Prepared answers'), a.tailoring.screeningAnswers.map((x) => h('div', { style: 'margin-bottom:10px' }, h('b', {}, x.question), h('div', {}, x.answer)))] : null] : null,
+    a.emails?.length ? [h('h3', {}, 'Emails'), a.emails.map((e) => h('div', { class: 'ok-line' }, h('span', { class: `tag ${KIND[e.kind]?.[1] || ''}` }, KIND[e.kind]?.[0] || e.kind), h('div', { class: 'grow' }, h('div', {}, e.summary), h('div', { class: 'faint small' }, `${day(e.date)} · ${e.subject}`))))] : null,
+    h('div', { id: 'prep' }),
+    a.history?.length ? [h('h3', {}, 'History'), h('div', { class: 'timeline' }, a.history.slice().reverse().map((x) => h('div', {}, h('b', {}, STATUS[x.to]?.[0] || x.to), ' ', h('span', { class: 'muted' }, x.note || ''), h('div', { class: 'faint small' }, `${day(x.at)} ${clock(x.at)}`))))] : null,
+    a.job.description ? [h('h3', {}, 'Posting'), h('pre', { class: 'doc' }, a.job.description.slice(0, 8000))] : null));
+  const prep = $('#prep', root);
+}
+
+// ---------- onboarding wizard ----------
+const W = { step: 0, draft: null };
+const STEPS = ['connect', 'resume', 'search', 'rules', 'questions', 'go'];
+function openWizard(step = 0) { W.step = step; $('#wizard').hidden = false; drawWizard(); }
+function closeWizard() { $('#wizard').hidden = true; S.skipWizard = true; go(S.page); }
+function drawWizard() {
+  const root = $('#wizard');
+  const step = STEPS[W.step];
+  const next = () => { W.step++; drawWizard(); root.scrollTo(0, 0); };
+  const back = W.step ? h('button', { class: 'btn quiet', onclick: () => { W.step--; drawWizard(); } }, '← Back') : null;
+  const head = h('div', { class: 'wz-head' }, h('div', { class: 'brand' }, h('div', { class: 'logo' }, 'A'), 'ApplyPilot'), h('div', { class: 'steps' }, STEPS.map((_, i) => h('span', { class: i <= W.step ? 'on' : '' }))),
+    S.state?.profile?.onboarded ? h('button', { class: 'btn quiet sm', onclick: closeWizard }, 'Close') : null);
+  const body = WZ[step](next);
+  fill(root, h('div', { class: 'wz' }, head, body.content, h('div', { class: 'wz-foot' }, back, h('div', { class: 'grow' }), body.foot)));
+}
+const WZ = {};
+WZ.connect = (next) => ({
+  content: h('div', {}, h('h1', {}, 'Let\'s get you hired.'), h('p', { class: 'lead' }, 'ApplyPilot finds jobs that fit you, applies on the company sites, and keeps track of every reply. First, pick the AI it should think with. It uses what you already have; no API key needed.'),
+    h('div', { class: 'card' }, connectPanel({ onReady: () => toast('Connected. Next, your resume.') }))),
+  foot: h('button', { class: 'btn', onclick: next }, 'Continue'),
+});
+WZ.resume = (next) => {
+  const status = h('div', { class: 'msg' });
+  const input = h('input', { type: 'file', accept: '.pdf,.docx,.md,.txt', hidden: true, onchange: () => input.files[0] && upload(input.files[0]) });
+  const drop = h('div', { class: 'drop', onclick: () => input.click() }, h('div', { class: 'big' }, 'Drop your resume here'), h('div', { class: 'muted' }, 'PDF, Word, Markdown or text · or click to choose'), input);
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); });
+  async function upload(file) {
+    if (file.size > 8e6) return toast('That file is over 8 MB.');
+    const b64 = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(file); });
+    fill(drop, h('div', { class: 'big' }, h('span', { class: 'spin' }), ' Reading ', file.name), h('div', { class: 'muted' }, 'Pulling out your experience, then drafting your preferences and the answers forms usually ask. This takes about a minute.'));
+    try {
+      const r = await runTask('/api/profile', { resumeBase64: b64, resumeName: file.name }, { status });
+      W.draft = { ...r.draft, fitDefaults: r.draft.preferences.fitRules };
+      next();
+    } catch { fill(drop, h('div', { class: 'big' }, 'Try again'), h('div', { class: 'muted' }, 'Drop your resume here or click to choose'), input); }
+  }
+  const have = S.state?.profile;
+  return {
+    content: h('div', {}, h('h1', {}, 'Your resume'), h('p', { class: 'lead' }, 'Everything starts here: ApplyPilot reads it once and drafts the rest for you to check. It never adds anything that is not on it.'), drop, status),
+    foot: have ? h('button', { class: 'btn ghost', onclick: async (e) => { e.target.disabled = true; try { const d = await runTask('/api/onboarding/draft', {}, { status }); W.draft = { ...d, fitDefaults: d.preferences.fitRules }; next(); } catch { e.target.disabled = false; } } }, `Keep ${have.resume}`) : null,
+  };
+};
+WZ.search = (next) => ({
+  content: (() => {
+    const planBox = h('div', {});
+    const show = () => api('/api/plan', { preferences: W.draft.preferences }).then((pl) => fill(planBox, planView(pl))).catch((e) => fill(planBox, e.message));
+    const card = h('div', { class: 'card' }, prefsEditor(W.draft));
+    // Chips change on Enter, blur or remove: redraw the plan shortly after any change in the form.
+    let t; const later = () => { clearTimeout(t); t = setTimeout(show, 350); };
+    card.addEventListener('click', later); card.addEventListener('focusout', later); card.addEventListener('keyup', (e) => e.key === 'Enter' && later());
+    show();
+    return h('div', {}, h('h1', {}, 'What should we look for?'), h('p', { class: 'lead' }, 'Drafted from your resume. Name the countries and roles; ApplyPilot works out the job sites for each country, so you never paste portal links.'), card,
+      h('div', { class: 'card' }, h('h2', {}, 'Where ApplyPilot will search'), planBox));
+  })(),
+  foot: h('button', { class: 'btn', onclick: () => (W.draft.preferences.roles.length ? next() : toast('Add at least one role.')) }, 'Continue'),
+});
+WZ.rules = (next) => ({
+  content: h('div', {}, h('h1', {}, 'Your rules'), h('p', { class: 'lead' }, 'Autopilot never applies to a job that breaks one of these.'), h('div', { class: 'card' }, rulesEditor(W.draft))),
+  foot: h('button', { class: 'btn', onclick: next }, 'Continue'),
+});
+WZ.questions = (next) => {
+  const out = h('div', { class: 'msg' });
+  return {
+    content: h('div', {}, h('h1', {}, 'Questions every application asks'), h('p', { class: 'lead' }, 'Answer once here and they are filled in on every form. Work eligibility and pay are never guessed, so please check those.'), h('div', { class: 'card' }, answersEditor(W.draft)), out),
+    foot: h('button', { class: 'btn', onclick: async (e) => {
+      e.target.disabled = true;
+      try { await api('/api/onboarding', { preferences: W.draft.preferences, answers: W.draft.answers }); await poll(); next(); } catch (x) { out.className = 'msg err'; out.textContent = x.message; e.target.disabled = false; }
+    } }, 'Save and continue'),
+  };
+};
+WZ.go = () => {
+  const ap = { enabled: true, dailyCap: 0, stretch: true };
+  return {
+    content: h('div', {}, h('h1', {}, 'Ready for takeoff'), h('p', { class: 'lead' }, 'Three optional steps make autopilot stop less often. You can do them later in Settings.'),
+      h('div', { class: 'card' }, h('div', { class: 'ok-line' }, h('div', { class: 'grow' }, h('b', {}, '1. Sign in to Google in the ApplyPilot browser'), h('div', { class: 'small muted' }, 'Many career sites offer "Continue with Google". Signed in once, applications go through without stopping.')), h('button', { class: 'btn ghost sm', onclick: () => api('/api/browser/signin', { url: 'https://accounts.google.com/' }).then(() => toast('Opened. Sign in, then close the window.')).catch((e) => toast(e.message)) }, 'Open')),
+        h('div', { class: 'ok-line' }, h('div', { class: 'grow' }, h('b', {}, '2. Connect Gmail (read-only)'), h('div', { class: 'small muted' }, 'Replies update your tracker, and email verification codes are read for you.')), h('button', { class: 'btn ghost sm', onclick: () => { closeWizard(); go('inbox'); } }, 'Set up')),
+        h('div', { class: 'ok-line' }, h('div', { class: 'grow' }, h('b', {}, '3. Review job sources'), h('div', { class: 'small muted' }, 'Job APIs, company career sites and big portals are on already. Add niche boards you like.')), h('button', { class: 'btn ghost sm', onclick: () => { closeWizard(); go('sources'); } }, 'Review'))),
+      h('div', { class: 'card' }, h('div', { class: 'autopilot' }, toggle(ap, 'enabled'), h('div', {}, h('div', { class: 'big' }, 'Autopilot'), h('div', { class: 'muted small' }, 'Search, judge fit and apply every few hours, to every job that fits your rules. Anything it can\'t answer truthfully waits for you under "Needs you".'))),
+        h('div', { class: 'grid2' }, field('Applications per day, at most', h('input', { type: 'number', min: 0, placeholder: 'No limit', value: ap.dailyCap || '', oninput: (e) => (ap.dailyCap = Number(e.target.value) || 0) }))),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: ap.stretch, onchange: (e) => (ap.stretch = e.target.checked) }), 'Also apply to stretch matches'))),
+    foot: h('button', { class: 'btn', onclick: async () => { await api('/api/autopilot', { enabled: ap.enabled, dailyCap: ap.dailyCap, include: ap.stretch ? ['apply', 'stretch'] : ['apply'] }).catch((e) => toast(e.message)); closeWizard(); go('dashboard'); toast(ap.enabled ? 'Autopilot is on. The first round starts now.' : 'All set.'); } }, 'Finish'),
+  };
+};
+
+// ---------- start ----------
+window.addEventListener('hashchange', () => { const p = location.hash.slice(1); if (p !== S.page) go(p); });
+(async () => {
+  await poll();
+  go(location.hash.slice(1) || 'dashboard');
+  setInterval(poll, 2500);
+})();
+</script>
+</body>
+</html>

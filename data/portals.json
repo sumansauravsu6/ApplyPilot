@@ -1,0 +1,3138 @@
+{
+  "updated": "2026-12-04",
+  "schemaNotes": [
+    "kind: api = JSON (or XML where api.format is \"xml\") fetched with fetch(); rss = RSS/Atom feed; browser = searched in the user's signed-in Chrome; register = official visa-sponsor list used to check whether an employer can sponsor (not a job source).",
+    "api optional extras: method (default GET), headers, body (JSON with the same {placeholders}), urlTemplate (build the job URL from item fields when api.fields.url holds only an id/slug/path), notes, format.",
+    "Placeholders: {query} {location} {country} {page} {offset} {app_id} {app_key} plus source-specific ones named in notes ({company}, {story_id}, {tenant}, {years} ...). URL-encode values in query strings.",
+    "role \"discovery-only\": find jobs there but apply on the employer's own site (never apply on the portal).",
+    "status verified = live response fetched on the date in verifiedNote; documented = needs a key, blocked our client, or was down today, so details come from official docs or the user's working scripts."
+  ],
+  "portals": [
+    {
+      "id": "remotive",
+      "name": "Remotive",
+      "kind": "api",
+      "homepage": "https://remotive.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public API; link back to the Remotive URL and credit Remotive; jobs delayed 24 h; max ~4 requests/day, excess is blocked; do not republish to other job sites",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET ?search=developer returned 200 with 16 jobs (first request timed out once, retry fine); paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://remotive.com/api/remote-jobs?search={query}&limit=100",
+        "docs": "https://remotive.com/api-documentation",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "candidate_required_location",
+          "url": "url",
+          "description": "description",
+          "postedAt": "publication_date",
+          "salary": "salary",
+          "remote": null
+        },
+        "notes": "All jobs are remote. Other params: category, company_name. Response also has 00-warning and 0-legal-notice keys."
+      }
+    },
+    {
+      "id": "arbeitnow",
+      "name": "Arbeitnow",
+      "kind": "api",
+      "homepage": "https://www.arbeitnow.com",
+      "regions": [
+        "DE",
+        "EU",
+        "remote"
+      ],
+      "focus": [
+        "all",
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Free public API (\"please do not abuse\"); asks for a link back",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET page 1 returned 200 with 300 jobs (mostly Germany); paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://www.arbeitnow.com/api/job-board-api?page={page}",
+        "docs": "https://www.arbeitnow.com/blog/job-board-api",
+        "list": "data",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location",
+          "url": "url",
+          "description": "description",
+          "postedAt": "created_at",
+          "salary": null,
+          "remote": "remote"
+        },
+        "notes": "No server-side keyword search: page through (300/page, links.next) and filter locally. created_at is Unix seconds. The current response has no visa_sponsorship field (keys: slug, company_name, title, description, remote, url, tags, job_types, location, created_at)."
+      }
+    },
+    {
+      "id": "remoteok",
+      "name": "Remote OK",
+      "kind": "api",
+      "homepage": "https://remoteok.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public API; must link back (followed link) to the Remote OK URL and name Remote OK as source; logo is trademarked",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET returned 200, array of 101 (1 metadata element + 100 jobs); paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://remoteok.com/api",
+        "docs": "https://remoteok.com/api",
+        "list": "",
+        "fields": {
+          "title": "position",
+          "company": "company",
+          "location": "location",
+          "url": "url",
+          "description": "description",
+          "postedAt": "date",
+          "salary": "salary_min",
+          "remote": null
+        },
+        "notes": "Root is an array; element 0 is metadata ({last_updated, legal}) and must be skipped. No server-side search: filter locally on position/tags. salary_min/salary_max are numbers (0 = not given). The RSS feed remoteok.com/remote-jobs.rss now returns 410 Gone."
+      }
+    },
+    {
+      "id": "himalayas",
+      "name": "Himalayas",
+      "kind": "api",
+      "homepage": "https://himalayas.app",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public jobs API, no key; credit Himalayas and link to the job",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET /jobs/api/search?q=python&country=India returned 200, totalCount 1291, 20 jobs; browse feed /jobs/api reports 119,361 jobs; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://himalayas.app/jobs/api/search?q={query}&country={country}&page={page}",
+        "docs": "https://himalayas.app/api",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "companyName",
+          "location": "locationRestrictions",
+          "url": "applicationLink",
+          "description": "description",
+          "postedAt": "pubDate",
+          "salary": "minSalary",
+          "remote": null
+        },
+        "notes": "Search returns 20 per page (page=2,3...). country is a full country name (e.g. India); omit for worldwide. Browse feed: https://himalayas.app/jobs/api?limit=20&cursor={cursor} (offset is deprecated, use nextCursor). pubDate is Unix seconds; locationRestrictions is an array of country names (empty = worldwide). RSS also at https://himalayas.app/jobs/rss."
+      }
+    },
+    {
+      "id": "jobicy",
+      "name": "Jobicy",
+      "kind": "api",
+      "homepage": "https://jobicy.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public API; credit Jobicy with a direct link and send applicants to the original job URL",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET unified /api/jobs?count=5&tag=python returned 200 with 5 jobs (apiVersion 2.4.1); paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://jobicy.com/api/jobs?count=50&tag={query}&geo={location}",
+        "docs": "https://jobi.cy/apidocs",
+        "list": "jobs",
+        "fields": {
+          "title": "jobTitle",
+          "company": "companyName",
+          "location": "jobGeo",
+          "url": "url",
+          "description": "jobDescription",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "Unified endpoint /api/jobs replaces /api/v2/remote-jobs (the old one still answers, with a migrationNotice). geo is a region slug (e.g. usa, uk, europe, apac); omit for all. Cursor pagination via nextCursor/hasMore. Salary fields appear only when set (salaryMin/salaryMax). RSS: https://jobicy.com/feed/job_feed."
+      }
+    },
+    {
+      "id": "working-nomads",
+      "name": "Working Nomads",
+      "kind": "api",
+      "homepage": "https://www.workingnomads.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public \"exposed_jobs\" JSON endpoint; no published terms found; keep to a few calls a day",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET returned 200, array of 38 jobs; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://www.workingnomads.com/api/exposed_jobs/",
+        "docs": null,
+        "list": "",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location",
+          "url": "url",
+          "description": "description",
+          "postedAt": "pub_date",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "Root array, no search params: filter locally (tags is a comma-separated string; category_name)."
+      }
+    },
+    {
+      "id": "hn-whoishiring",
+      "name": "Hacker News \"Who is hiring?\" (Algolia API)",
+      "kind": "api",
+      "homepage": "https://news.ycombinator.com/submitted?id=whoishiring",
+      "regions": [
+        "global",
+        "remote",
+        "US"
+      ],
+      "focus": [
+        "tech",
+        "startups"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official HN Search API by Algolia, free, no key",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: step 1 found \"Ask HN: Who is hiring? (December 2026)\" id 50716606; step 2 query=python returned 52 comment hits; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://hn.algolia.com/api/v1/search?tags=comment,story_{story_id}&query={query}&hitsPerPage=100&page={page}",
+        "docs": "https://hn.algolia.com/api",
+        "list": "hits",
+        "fields": {
+          "title": null,
+          "company": null,
+          "location": null,
+          "url": "objectID",
+          "description": "comment_text",
+          "postedAt": "created_at",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://news.ycombinator.com/item?id={objectID}",
+        "notes": "Two steps. 1) Find this month's thread: GET https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring and take the first hit whose title starts 'Ask HN: Who is hiring?'; its objectID is {story_id}. 2) Search that thread's comments. Each comment is one free-text posting, usually 'Company | Role | Location | Remote/Onsite | ...' on the first line: parse title/company/location from it. comment_text is HTML. Keep only top-level comments (parent_id == story_id)."
+      }
+    },
+    {
+      "id": "4dayweek",
+      "name": "4 Day Week",
+      "kind": "api",
+      "homepage": "https://4dayweek.io",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public API; asks for a link back to 4dayweek.io",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET /api returned 200, 25 jobs on page 1 of 35,049; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": null,
+        "url": "https://4dayweek.io/api?page={page}",
+        "docs": "https://4dayweek.io/developers",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location_original",
+          "url": "url",
+          "description": "description",
+          "postedAt": "posted",
+          "salary": null,
+          "remote": "is_remote"
+        },
+        "notes": "No keyword param on v1: filter locally (title, role, category, level). posted is Unix seconds. /api/jobs (v2) hides company names (\"locked\") without a key, so use /api."
+      }
+    },
+    {
+      "id": "landing-jobs",
+      "name": "Landing.jobs",
+      "kind": "api",
+      "homepage": "https://landing.jobs",
+      "regions": [
+        "PT",
+        "EU"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public v1 JSON API without key; no explicit terms for third-party use",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET ?limit=5 returned 200, array of 5; paths checked. Small board (~60 live jobs, mostly Portugal)",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://landing.jobs/api/v1/jobs?limit=50&offset={offset}",
+        "docs": null,
+        "list": "",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": "locations.0.city",
+          "url": "url",
+          "description": "role_description",
+          "postedAt": "published_at",
+          "salary": "gross_salary_low",
+          "remote": "remote"
+        },
+        "notes": "No company name in the list response (it is in the job URL path /at/{company}/...). Has relocation_paid flag and gross_salary_low/high + currency_code. No search param: filter locally."
+      }
+    },
+    {
+      "id": "jobtech-se",
+      "name": "JobTech JobSearch (Arbetsförmedlingen / Platsbanken)",
+      "kind": "api",
+      "homepage": "https://jobsearch.api.jobtechdev.se",
+      "regions": [
+        "SE"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Open-data API of the Swedish Public Employment Service; no key needed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET search?q=python&limit=5 returned 200 with 5 hits; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "SE"
+        ],
+        "url": "https://jobsearch.api.jobtechdev.se/search?q={query}&limit=100&offset={offset}",
+        "docs": "https://jobsearch.api.jobtechdev.se",
+        "list": "hits",
+        "fields": {
+          "title": "headline",
+          "company": "employer.name",
+          "location": "workplace_address.municipality",
+          "url": "webpage_url",
+          "description": "description.text",
+          "postedAt": "publication_date",
+          "salary": "salary_description",
+          "remote": null
+        },
+        "notes": "Most ads are in Swedish; must_have.languages shows language requirements. published-after=YYYY-MM-DDTHH:MM:SS filters by date."
+      }
+    },
+    {
+      "id": "arbeitsagentur-de",
+      "name": "Bundesagentur für Arbeit Jobbörse",
+      "kind": "api",
+      "homepage": "https://www.arbeitsagentur.de/jobsuche",
+      "regions": [
+        "DE"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Undocumented API used by the official Jobsuche app (community docs at jobsuche.api.bund.dev); fixed public key header, no account",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: v6 GET was=python returned 200 with 5 results; the older /pc/v4/jobs now returns 403; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "DE"
+        ],
+        "url": "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?was={query}&wo={location}&angebotsart=1&veroeffentlichtseit=30&size=100&page={page}",
+        "docs": "https://jobsuche.api.bund.dev",
+        "headers": {
+          "X-API-Key": "jobboerse-jobsuche"
+        },
+        "list": "ergebnisliste",
+        "fields": {
+          "title": "stellenangebotsTitel",
+          "company": "firma",
+          "location": "stellenlokationen.0.adresse.ort",
+          "url": "referenznummer",
+          "description": null,
+          "postedAt": "datumErsteVeroeffentlichung",
+          "salary": "gehaltsspanneVon",
+          "remote": null
+        },
+        "urlTemplate": "https://www.arbeitsagentur.de/jobsuche/jobdetail/{referenznummer}",
+        "notes": "Use v6 (v4 is 403 now). page starts at 1. No description in the list; the detail page (urlTemplate) has the text. Listings are mostly German-language."
+      }
+    },
+    {
+      "id": "nav-arbeidsplassen",
+      "name": "NAV Arbeidsplassen",
+      "kind": "api",
+      "homepage": "https://arbeidsplassen.nav.no",
+      "regions": [
+        "NO"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Search endpoint behind the public NAV site, no key; the official pam-stilling-feed needs a token and pages from 2023",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET search?q=python&size=5 returned 200, 51 total hits; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "NO"
+        ],
+        "url": "https://arbeidsplassen.nav.no/stillinger/api/search?q={query}&from={offset}&size=25",
+        "docs": "https://navikt.github.io/pam-stilling-feed/",
+        "list": "hits.hits",
+        "fields": {
+          "title": "_source.title",
+          "company": "_source.businessName",
+          "location": "_source.locationList.0.city",
+          "url": "_source.uuid",
+          "description": "_source.generatedSearchMetadata.shortSummary",
+          "postedAt": "_source.published",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://arbeidsplassen.nav.no/stillinger/stilling/{_source.uuid}",
+        "notes": "_source.generatedSearchMetadata.adLanguageCode = \"en\" marks English ads; _source.properties.workLanguage lists working languages."
+      }
+    },
+    {
+      "id": "jobs-ch",
+      "name": "jobs.ch",
+      "kind": "api",
+      "homepage": "https://www.jobs.ch",
+      "regions": [
+        "CH"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public search API used by the site, no key; no published terms for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET public/search?query=python&rows=20 returned 200 with 20 documents; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "CH"
+        ],
+        "url": "https://www.jobs.ch/api/v1/public/search?query={query}&location={location}&rows=20&page={page}",
+        "docs": null,
+        "list": "documents",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "place",
+          "url": "_links.detail_en.href",
+          "description": "preview",
+          "postedAt": "publication_date",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "Max 20 rows per page. Full text: https://www.jobs.ch/api/v1/public/search/job/{job_id}."
+      }
+    },
+    {
+      "id": "thehub",
+      "name": "The Hub (Nordic startups)",
+      "kind": "api",
+      "homepage": "https://thehub.io",
+      "regions": [
+        "DK",
+        "SE",
+        "NO",
+        "FI"
+      ],
+      "focus": [
+        "startups",
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public JSON API behind the site, no key",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET v2/jobs?countryCode=DK&search=python returned 200, 35 total, 15 per page; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "DK",
+          "SE",
+          "NO",
+          "FI"
+        ],
+        "url": "https://api.thehub.io/v2/jobs?countryCode={country}&search={query}&page={page}",
+        "docs": null,
+        "list": "docs",
+        "fields": {
+          "title": "title",
+          "company": "company.name",
+          "location": "location.address",
+          "url": "id",
+          "description": null,
+          "postedAt": null,
+          "salary": null,
+          "remote": "isRemote"
+        },
+        "urlTemplate": "https://thehub.io/jobs/{id}",
+        "notes": "No date or description in the list; detail JSON at https://thehub.io/api/jobs/{id}."
+      }
+    },
+    {
+      "id": "jobnet-dk",
+      "name": "Jobnet (Denmark)",
+      "kind": "api",
+      "homepage": "https://jobnet.dk",
+      "regions": [
+        "DK"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Search endpoint of the public Danish employment-service site; needs header X-CSRF: 1",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: returned an HTML 'STAR Under Maintenance' page (HTTP 200) instead of JSON; endpoint taken from the user's working scan (country-scans/dk.mjs); re-check later",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "DK"
+        ],
+        "url": "https://jobnet.dk/bff/FindJob/Search?searchString={query}&resultsPerPage=100&pageNumber={page}&orderType=PublicationDate",
+        "docs": null,
+        "headers": {
+          "X-CSRF": "1"
+        },
+        "list": "jobAds",
+        "fields": {
+          "title": "title",
+          "company": "hiringOrgName",
+          "location": "workPlaceCity",
+          "url": "jobAdUrl",
+          "description": "description",
+          "postedAt": "publicationDate",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://jobnet.dk/find-job/{jobAdId}",
+        "notes": "Field paths come from the user's dk.mjs (not re-checked today because of the maintenance page). jobAdUrl is set only when isExternal is true; otherwise use urlTemplate. cvr = employer CVR number (match against the SIRI register). Full ad text included. Many external ads link to LinkedIn: treat those as 'apply on company site'."
+      }
+    },
+    {
+      "id": "tyomarkkinatori-fi",
+      "name": "Työmarkkinatori (Job Market Finland)",
+      "kind": "api",
+      "homepage": "https://tyomarkkinatori.fi",
+      "regions": [
+        "FI"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "robots.txt disallows /api/; the user's scan keeps to ~40 requests, 1 s apart",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: POST search returned 200 with 5 postings; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "FI"
+        ],
+        "url": "https://tyomarkkinatori.fi/api/jobpostingfulltext/search/v1/search",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "query": "{query}",
+          "filters": {},
+          "paging": {
+            "pageNumber": "{page}",
+            "pageSize": 50
+          },
+          "sorting": "LATEST"
+        },
+        "docs": null,
+        "list": "content",
+        "fields": {
+          "title": "title.fi",
+          "company": "employer.ownerName.fi",
+          "location": "location.municipalities.0.label.en",
+          "url": "applicationUrl.values.fi",
+          "description": null,
+          "postedAt": "publishDate",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://tyomarkkinatori.fi/en/personal-customers/vacancies/{id}",
+        "notes": "title/applicationUrl/ownerName are language maps (fi/en/sv): prefer .en when present. pageNumber starts at 0. Detail: /api/jobposting-new/v1/public/jobpostings/{id} (workLanguages, WORK_IN_FINLAND flag)."
+      }
+    },
+    {
+      "id": "mycareersfuture-sg",
+      "name": "MyCareersFuture (Singapore)",
+      "kind": "api",
+      "homepage": "https://www.mycareersfuture.gov.sg",
+      "regions": [
+        "SG"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Government (WSG) API used by the site, no key; no published terms for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET v2/jobs?search=python&limit=5 returned 200 with 5 results; POST v2/search also 200; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "SG"
+        ],
+        "url": "https://api.mycareersfuture.gov.sg/v2/jobs?search={query}&limit=100&page={page}",
+        "docs": null,
+        "list": "results",
+        "fields": {
+          "title": "title",
+          "company": "postedCompany.name",
+          "location": null,
+          "url": "metadata.jobDetailsUrl",
+          "description": "description",
+          "postedAt": "metadata.newPostingDate",
+          "salary": "salary.minimum",
+          "remote": null
+        },
+        "notes": "All jobs are in Singapore (location null means \"Singapore\"). page starts at 0. Has minimumYearsExperience and salary.{minimum,maximum,type.salaryType}. Newest first: POST https://api.mycareersfuture.gov.sg/v2/search?limit=100&page={page} with body {\"search\":\"{query}\",\"sortBy\":[\"new_posting_date\"]}. MCF ads are the Fair Consideration Framework adverts employers place before an Employment Pass filing."
+      }
+    },
+    {
+      "id": "justjoin-it",
+      "name": "Just Join IT",
+      "kind": "api",
+      "homepage": "https://justjoin.it",
+      "regions": [
+        "PL",
+        "remote"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Candidate API behind the site, no key; no published terms for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET offers?categories=python returned 200 with 5 offers; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "PL"
+        ],
+        "url": "https://justjoin.it/api/candidate-api/offers?from={offset}&itemsCount=100&categories={query}&sortBy=publishedAt&orderBy=descending",
+        "docs": null,
+        "list": "data",
+        "fields": {
+          "title": "title",
+          "company": "companyName",
+          "location": "city",
+          "url": "slug",
+          "description": null,
+          "postedAt": "publishedAt",
+          "salary": "employmentTypes.0.from",
+          "remote": "workplaceType"
+        },
+        "urlTemplate": "https://justjoin.it/job-offer/{slug}",
+        "notes": "categories is a tech slug (python, javascript, java, data, ai, devops ...), not free text. experienceLevels=junior|mid|senior filters level. Detail: /api/candidate-api/offers/{slug}."
+      }
+    },
+    {
+      "id": "nofluffjobs",
+      "name": "No Fluff Jobs",
+      "kind": "api",
+      "homepage": "https://nofluffjobs.com",
+      "regions": [
+        "PL",
+        "EU",
+        "remote"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Search API behind the site, no key; no published terms for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: POST search/posting (requirement=python, region pl) returned 200 with 37 postings; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "PL",
+          "CZ",
+          "HU",
+          "SK"
+        ],
+        "url": "https://nofluffjobs.com/api/search/posting?page={page}&pageSize=100&salaryCurrency=EUR&salaryPeriod=month&region=pl&language=en-GB",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/infiniteSearch+json"
+        },
+        "body": {
+          "criteriaSearch": {
+            "requirement": [
+              "{query}"
+            ]
+          },
+          "page": "{page}",
+          "pageSize": 100
+        },
+        "docs": null,
+        "list": "postings",
+        "fields": {
+          "title": "title",
+          "company": "name",
+          "location": "location.places.0.city",
+          "url": "url",
+          "description": null,
+          "postedAt": "posted",
+          "salary": "salary.from",
+          "remote": "fullyRemote"
+        },
+        "urlTemplate": "https://nofluffjobs.com/job/{url}",
+        "notes": "posted is Unix milliseconds. salary.type shows b2b vs permanent. region: pl, cz, hu, sk. Detail /api/posting/{id} gives required languages."
+      }
+    },
+    {
+      "id": "japan-dev",
+      "name": "Japan Dev",
+      "kind": "api",
+      "homepage": "https://japan-dev.com",
+      "regions": [
+        "JP"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public Meilisearch index; search-only key is shipped in the site's JavaScript (may rotate)",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: POST multi-search q=python returned 200 with hits; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": [
+          "JP"
+        ],
+        "url": "https://meili.japan-dev.com/multi-search",
+        "method": "POST",
+        "headers": {
+          "authorization": "Bearer 3838486cea4344beaef2c4c5979be249fc5736ea4aab99fab193b5e7f540ffae",
+          "content-type": "application/json"
+        },
+        "body": {
+          "queries": [
+            {
+              "indexUid": "Job_production",
+              "q": "{query}",
+              "limit": 100
+            }
+          ]
+        },
+        "docs": null,
+        "list": "results.0.hits",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location",
+          "url": "slug",
+          "description": "requirements",
+          "postedAt": "published_at",
+          "salary": "salary_min",
+          "remote": "remote_level"
+        },
+        "urlTemplate": "https://japan-dev.com/jobs/{company.slug}/{slug}",
+        "notes": "Useful flags: sponsors_visas (e.g. \"sponsors_visas_yes\"), candidate_location, japanese_level_enum, seniority_level. If the key stops working, re-read it from the site bundle."
+      }
+    },
+    {
+      "id": "wttj-algolia",
+      "name": "Welcome to the Jungle (Algolia index)",
+      "kind": "api",
+      "homepage": "https://www.welcometothejungle.com",
+      "regions": [
+        "FR",
+        "EU",
+        "US",
+        "GB"
+      ],
+      "focus": [
+        "tech",
+        "startups",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public search-only Algolia key published at welcometothejungle.com/api/env; no explicit permission for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: POST index wttj_jobs_production_en query=python returned 200, nbHits 6584; keys still match /api/env; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": null,
+        "url": "https://CSEKHVMS53-dsn.algolia.net/1/indexes/wttj_jobs_production_en/query",
+        "method": "POST",
+        "headers": {
+          "x-algolia-application-id": "CSEKHVMS53",
+          "x-algolia-api-key": "4bd8f6215d0cc52b26430765769e65a0",
+          "content-type": "application/json",
+          "referer": "https://www.welcometothejungle.com/",
+          "origin": "https://www.welcometothejungle.com"
+        },
+        "body": {
+          "query": "{query}",
+          "hitsPerPage": 50,
+          "page": "{page}"
+        },
+        "docs": null,
+        "list": "hits",
+        "fields": {
+          "title": "name",
+          "company": "organization.name",
+          "location": "offices.0.city",
+          "url": "slug",
+          "description": "summary",
+          "postedAt": "published_at",
+          "salary": "salary_minimum",
+          "remote": "remote"
+        },
+        "urlTemplate": "https://www.welcometothejungle.com/en/companies/{organization.slug}/jobs/{slug}",
+        "notes": "Filter with Algolia filters, e.g. \"filters\":\"language:en AND offices.country_code:FR\". If the key fails, refresh it from https://www.welcometothejungle.com/api/env. Detail with company apply URL: https://api.welcometothejungle.com/api/v1/organizations/{org}/jobs/{slug}."
+      }
+    },
+    {
+      "id": "workable-jobs",
+      "name": "Workable job search (all Workable employers)",
+      "kind": "api",
+      "homepage": "https://jobs.workable.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Undocumented API behind jobs.workable.com; rate-limits hard (429, lockouts of 30+ min after parallel use)",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET query=python&location=London returned 200, totalSize 305, 20 jobs; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://jobs.workable.com/api/v1/jobs?query={query}&location={location}",
+        "docs": null,
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company.title",
+          "location": "locations.0",
+          "url": "url",
+          "description": "description",
+          "postedAt": "created",
+          "salary": null,
+          "remote": "workplace"
+        },
+        "notes": "Pagination with nextPageToken (&pageToken=). Run one query at a time, cache for hours, stop after repeated 429s. workplace = on_site/hybrid/remote."
+      }
+    },
+    {
+      "id": "visasponsor-jobs",
+      "name": "visasponsor.jobs",
+      "kind": "api",
+      "homepage": "https://visasponsor.jobs",
+      "regions": [
+        "GB",
+        "IE",
+        "NL",
+        "DE",
+        "PT",
+        "US",
+        "CA",
+        "AU",
+        "NZ"
+      ],
+      "focus": [
+        "all",
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public JSON API behind the site, no key; no published terms for third parties",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET ?country=GB&page=1 returned 200, 30 jobs per page; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "GB",
+          "IE",
+          "NL",
+          "DE",
+          "PT",
+          "US",
+          "CA",
+          "AU",
+          "NZ"
+        ],
+        "url": "https://visasponsor.jobs/api/jobs?country={country}&page={page}",
+        "docs": null,
+        "list": "data",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "city",
+          "url": "slug",
+          "description": null,
+          "postedAt": "published_at",
+          "salary": "salary",
+          "remote": null
+        },
+        "urlTemplate": "https://visasponsor.jobs/job/{slug}",
+        "notes": "Every listing is flagged visa-sponsored (visa_type e.g. \"Skilled Worker\"); has experience_level. No keyword param: filter locally. Detail: /api/jobs/{slug}."
+      }
+    },
+    {
+      "id": "amazon-jobs",
+      "name": "Amazon Jobs",
+      "kind": "api",
+      "homepage": "https://www.amazon.jobs",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Undocumented search.json used by amazon.jobs; single employer",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET base_query=python&country=IND returned 200 with 5 jobs; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://www.amazon.jobs/en/search.json?base_query={query}&country={country}&result_limit=100&offset={offset}&sort=recent",
+        "docs": null,
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "normalized_location",
+          "url": "job_path",
+          "description": "description",
+          "postedAt": "posted_date",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://www.amazon.jobs{job_path}",
+        "notes": "country is ISO-3 (IND, USA, GBR, DEU ...); alternative param normalized_country_code[]=. Includes basic_qualifications and preferred_qualifications."
+      }
+    },
+    {
+      "id": "instahyre-api",
+      "name": "Instahyre (job_search API)",
+      "kind": "api",
+      "homepage": "https://www.instahyre.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Undocumented JSON endpoint behind the site; no login needed to search; applying needs login",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET job_search?skills=python&years=2 returned 200 with 35 objects; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": [
+          "IN"
+        ],
+        "url": "https://www.instahyre.com/api/v1/job_search?company_size=0&job_type=0&offset={offset}&skills={query}&years={years}",
+        "docs": null,
+        "headers": {
+          "accept": "application/json"
+        },
+        "list": "objects",
+        "fields": {
+          "title": "title",
+          "company": "employer.company_name",
+          "location": "locations",
+          "url": "public_url",
+          "description": null,
+          "postedAt": null,
+          "salary": null,
+          "remote": null
+        },
+        "notes": "skills is a skill keyword; years = candidate experience in years. No date/description in the list."
+      }
+    },
+    {
+      "id": "greenhouse-board",
+      "name": "Greenhouse job boards (per company)",
+      "kind": "api",
+      "homepage": "https://www.greenhouse.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats",
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Documented public Job Board API meant for embedding listings; no key for GET",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET boards/anthropic/jobs?content=true returned 200 with 655 jobs; boards/stripe 200; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://boards-api.greenhouse.io/v1/boards/{company}/jobs?content=true",
+        "docs": "https://developers.greenhouse.io/job-board.html",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location.name",
+          "url": "absolute_url",
+          "description": "content",
+          "postedAt": "first_published",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "{company} is the board token (e.g. stripe, anthropic). content is HTML-escaped HTML: unescape then strip. updated_at also available."
+      }
+    },
+    {
+      "id": "lever-board",
+      "name": "Lever postings (per company)",
+      "kind": "api",
+      "homepage": "https://www.lever.co",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats",
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Documented public Postings API; no key for GET",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET postings/palantir?mode=json returned 200, array of 303; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": null,
+        "url": "https://api.lever.co/v0/postings/{company}?mode=json",
+        "docs": "https://github.com/lever/postings-api",
+        "list": "",
+        "fields": {
+          "title": "text",
+          "company": null,
+          "location": "categories.location",
+          "url": "hostedUrl",
+          "description": "descriptionPlain",
+          "postedAt": "createdAt",
+          "salary": null,
+          "remote": "workplaceType"
+        },
+        "notes": "Root array. company = the slug (no company field). createdAt is Unix ms. EU-hosted boards use https://api.eu.lever.co/v0/postings/{company}?mode=json."
+      }
+    },
+    {
+      "id": "ashby-board",
+      "name": "Ashby job boards (per company)",
+      "kind": "api",
+      "homepage": "https://www.ashbyhq.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats",
+        "tech",
+        "startups"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Documented public Job Postings API; no key",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET job-board/openai returned 200; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://api.ashbyhq.com/posting-api/job-board/{company}?includeCompensation=true",
+        "docs": "https://developers.ashbyhq.com/docs/public-job-posting-api",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": "location",
+          "url": "jobUrl",
+          "description": "descriptionHtml",
+          "postedAt": "publishedAt",
+          "salary": "compensation.compensationTierSummary",
+          "remote": "isRemote"
+        },
+        "notes": "company = board slug. Large boards return tens of MB with descriptions; cache."
+      }
+    },
+    {
+      "id": "smartrecruiters-board",
+      "name": "SmartRecruiters postings (per company)",
+      "kind": "api",
+      "homepage": "https://www.smartrecruiters.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Documented public Posting API; no key for listing",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET companies/BoschGroup/postings returned 200 with postings; paths checked (unknown slugs return 200 with an empty list)",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": null,
+        "url": "https://api.smartrecruiters.com/v1/companies/{company}/postings?limit=100&offset={offset}&q={query}",
+        "docs": "https://developers.smartrecruiters.com/docs/posting-api",
+        "list": "content",
+        "fields": {
+          "title": "name",
+          "company": "company.name",
+          "location": "location.fullLocation",
+          "url": "id",
+          "description": null,
+          "postedAt": "releasedDate",
+          "salary": null,
+          "remote": "location.remote"
+        },
+        "urlTemplate": "https://jobs.smartrecruiters.com/{company.identifier}/{id}",
+        "notes": "Description via /v1/companies/{company}/postings/{id}. Company identifiers are case-sensitive (BoschGroup, not Bosch)."
+      }
+    },
+    {
+      "id": "recruitee-board",
+      "name": "Recruitee careers API (per company)",
+      "kind": "api",
+      "homepage": "https://recruitee.com",
+      "regions": [
+        "EU",
+        "global"
+      ],
+      "focus": [
+        "ats"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Documented public Careers Site API; no key",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET bunq.recruitee.com/api/offers/ returned 200 with 16 offers; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://{company}.recruitee.com/api/offers/",
+        "docs": "https://docs.recruitee.com/reference/offers",
+        "list": "offers",
+        "fields": {
+          "title": "title",
+          "company": "company_name",
+          "location": "location",
+          "url": "careers_url",
+          "description": "description",
+          "postedAt": "published_at",
+          "salary": null,
+          "remote": "remote"
+        },
+        "notes": "Popular with Dutch employers."
+      }
+    },
+    {
+      "id": "personio-board",
+      "name": "Personio XML job feed (per company)",
+      "kind": "api",
+      "homepage": "https://www.personio.com",
+      "regions": [
+        "DE",
+        "EU"
+      ],
+      "focus": [
+        "ats"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public XML feed Personio provides for job syndication",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET personio.jobs.personio.de/xml returned 200 text/xml; most slugs need checking (n26/taxfix 404)",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://{company}.jobs.personio.de/xml?language=en",
+        "format": "xml",
+        "docs": "https://developer.personio.de/docs/retrieving-open-job-positions",
+        "list": "workzag-jobs.position",
+        "fields": {
+          "title": "name",
+          "company": "subcompany",
+          "location": "office",
+          "url": "id",
+          "description": "jobDescriptions.jobDescription",
+          "postedAt": "createdAt",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://{company}.jobs.personio.de/job/{id}",
+        "notes": "XML, not JSON: parse to objects first. Some tenants use .jobs.personio.com."
+      }
+    },
+    {
+      "id": "workable-widget",
+      "name": "Workable account widget (per company)",
+      "kind": "api",
+      "homepage": "https://apply.workable.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Widget API used for embedding; shares the strict Workable 429 limits",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GET widget/accounts/huggingface?details=true returned 200 with 9 jobs; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://apply.workable.com/api/v1/widget/accounts/{company}?details=true",
+        "docs": null,
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": "city",
+          "url": "url",
+          "description": "description",
+          "postedAt": "published_on",
+          "salary": null,
+          "remote": "telecommuting"
+        },
+        "notes": "Company name is the root \"name\" field, not per item. Unknown slugs return 200 with empty jobs."
+      }
+    },
+    {
+      "id": "workday-cxs",
+      "name": "Workday career sites (per tenant)",
+      "kind": "api",
+      "homepage": "https://www.workday.com",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "ats",
+        "enterprise"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Undocumented JSON API behind every *.myworkdayjobs.com career site",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: POST nvidia.wd5 .../NVIDIAExternalCareerSite/jobs searchText=python returned 200 with jobPostings; paths checked",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": false,
+        "countries": null,
+        "url": "https://{tenant}.{wdHost}.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "appliedFacets": {},
+          "limit": 20,
+          "offset": "{offset}",
+          "searchText": "{query}"
+        },
+        "docs": null,
+        "list": "jobPostings",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": "locationsText",
+          "url": "externalPath",
+          "description": null,
+          "postedAt": "postedOn",
+          "salary": null,
+          "remote": null
+        },
+        "urlTemplate": "https://{tenant}.{wdHost}.myworkdayjobs.com/{site}{externalPath}",
+        "notes": "Needs tenant, wdHost (wd1/wd3/wd5...) and site name from the company careers URL. limit max 20. postedOn is relative text (\"Posted 2 Days Ago\"). Detail: GET .../wday/cxs/{tenant}/{site}{externalPath}."
+      }
+    },
+    {
+      "id": "adzuna",
+      "name": "Adzuna",
+      "kind": "api",
+      "homepage": "https://www.adzuna.com",
+      "regions": [
+        "GB",
+        "US",
+        "IN",
+        "DE",
+        "FR",
+        "NL",
+        "AU",
+        "NZ",
+        "CA",
+        "SG",
+        "global"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official API; free developer key (app_id + app_key) from developer.adzuna.com; must show Adzuna attribution",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: needs a key; endpoint and fields taken from developer.adzuna.com/docs/search",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "ADZUNA_APP_ID",
+          "ADZUNA_APP_KEY"
+        ],
+        "descriptionIsHtml": false,
+        "countries": [
+          "gb",
+          "us",
+          "at",
+          "au",
+          "be",
+          "br",
+          "ca",
+          "ch",
+          "de",
+          "es",
+          "fr",
+          "in",
+          "it",
+          "mx",
+          "nl",
+          "nz",
+          "pl",
+          "sg",
+          "za"
+        ],
+        "url": "https://api.adzuna.com/v1/api/jobs/{country}/search/{page}?app_id={app_id}&app_key={app_key}&what={query}&where={location}&results_per_page=50&content-type=application/json",
+        "docs": "https://developer.adzuna.com/docs/search",
+        "list": "results",
+        "fields": {
+          "title": "title",
+          "company": "company.display_name",
+          "location": "location.display_name",
+          "url": "redirect_url",
+          "description": "description",
+          "postedAt": "created",
+          "salary": "salary_min",
+          "remote": null
+        },
+        "notes": "{country} is lowercase ISO-2 from the countries list; page starts at 1. description is a short snippet. Also salary_max, contract_type, contract_time."
+      }
+    },
+    {
+      "id": "jooble",
+      "name": "Jooble",
+      "kind": "api",
+      "homepage": "https://jooble.org",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official REST API for partners; key issued after a registration form",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: needs a key; registration page jooble.org/api/about checked; endpoint and fields from Jooble sample code",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "JOOBLE_API_KEY"
+        ],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://jooble.org/api/{app_key}",
+        "method": "POST",
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "keywords": "{query}",
+          "location": "{location}",
+          "page": "{page}"
+        },
+        "docs": "https://jooble.org/api/about",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company",
+          "location": "location",
+          "url": "link",
+          "description": "snippet",
+          "postedAt": "updated",
+          "salary": "salary",
+          "remote": null
+        },
+        "notes": "Country-specific hosts exist (e.g. in.jooble.org/api/{key}). Confirm field names on the first keyed call."
+      }
+    },
+    {
+      "id": "usajobs",
+      "name": "USAJOBS",
+      "kind": "api",
+      "homepage": "https://www.usajobs.gov",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official US federal API; free key, User-Agent must be your registered email",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: unauthenticated GET returned 401 (endpoint live); fields from developer.usajobs.gov/api-reference/get-api-search",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "USAJOBS_API_KEY",
+          "USAJOBS_EMAIL"
+        ],
+        "descriptionIsHtml": false,
+        "countries": [
+          "us"
+        ],
+        "url": "https://data.usajobs.gov/api/Search?Keyword={query}&LocationName={location}&Page={page}&ResultsPerPage=100",
+        "headers": {
+          "Host": "data.usajobs.gov",
+          "User-Agent": "{USAJOBS_EMAIL}",
+          "Authorization-Key": "{app_key}"
+        },
+        "docs": "https://developer.usajobs.gov/api-reference/get-api-search",
+        "list": "SearchResult.SearchResultItems",
+        "fields": {
+          "title": "MatchedObjectDescriptor.PositionTitle",
+          "company": "MatchedObjectDescriptor.OrganizationName",
+          "location": "MatchedObjectDescriptor.PositionLocationDisplay",
+          "url": "MatchedObjectDescriptor.PositionURI",
+          "description": "MatchedObjectDescriptor.UserArea.Details.JobSummary",
+          "postedAt": "MatchedObjectDescriptor.PublicationStartDate",
+          "salary": "MatchedObjectDescriptor.PositionRemuneration.0.MinimumRange",
+          "remote": null
+        },
+        "notes": "Most federal jobs require US citizenship."
+      }
+    },
+    {
+      "id": "careerjet",
+      "name": "Careerjet (API v4)",
+      "kind": "api",
+      "homepage": "https://www.careerjet.com",
+      "regions": [
+        "global",
+        "IN",
+        "GB",
+        "US"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official publisher API; key from a Careerjet publisher account; requires real end-user IP/UA and a Referer",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: legacy public.api.careerjet.net/search now answers 401 \"only accessible for authenticated legacy users\"; v4 documented at careerjet.com/partners/api",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "CAREERJET_API_KEY"
+        ],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://search.api.careerjet.net/v4/query?locale_code={locale}&keywords={query}&location={location}&page_size=100&page={page}&user_ip={user_ip}&user_agent={user_agent}",
+        "headers": {
+          "Authorization": "Basic base64({app_key}:)",
+          "Referer": "{referer}"
+        },
+        "docs": "https://www.careerjet.com/partners/api",
+        "list": "jobs",
+        "fields": {
+          "title": "title",
+          "company": "company",
+          "location": "locations",
+          "url": "url",
+          "description": "description",
+          "postedAt": "date",
+          "salary": "salary",
+          "remote": null
+        },
+        "notes": "locale_code like en_GB, en_IN, en_US, de_DE selects the country site. user_ip and user_agent must be the real user values or the API returns 403. If the location is ambiguous the response type is LOCATIONS instead of JOBS. offset <= 999."
+      }
+    },
+    {
+      "id": "findwork",
+      "name": "Findwork.dev",
+      "kind": "api",
+      "homepage": "https://findwork.dev",
+      "regions": [
+        "global",
+        "remote"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official API; free token after sign-up",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: unauthenticated GET returned 401 (endpoint live); fields from findwork.dev/developers",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "FINDWORK_API_KEY"
+        ],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://findwork.dev/api/jobs/?search={query}&location={location}&page={page}",
+        "headers": {
+          "Authorization": "Token {app_key}"
+        },
+        "docs": "https://findwork.dev/developers/",
+        "list": "results",
+        "fields": {
+          "title": "role",
+          "company": "company_name",
+          "location": "location",
+          "url": "url",
+          "description": "text",
+          "postedAt": "date_posted",
+          "salary": null,
+          "remote": "remote"
+        },
+        "notes": "Aggregates tech jobs from several boards."
+      }
+    },
+    {
+      "id": "reed-api",
+      "name": "Reed.co.uk Jobseeker API",
+      "kind": "api",
+      "homepage": "https://www.reed.co.uk",
+      "regions": [
+        "GB"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official API; free key from reed.co.uk/developers; Basic auth with the key as username",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: unauthenticated GET returned 401 (endpoint live); fields from reed.co.uk/developers/jobseeker",
+      "api": {
+        "auth": "key",
+        "keys": [
+          "REED_API_KEY"
+        ],
+        "descriptionIsHtml": false,
+        "countries": [
+          "gb"
+        ],
+        "url": "https://www.reed.co.uk/api/1.0/search?keywords={query}&locationName={location}&resultsToTake=100&resultsToSkip={offset}",
+        "headers": {
+          "Authorization": "Basic base64({app_key}:)"
+        },
+        "docs": "https://www.reed.co.uk/developers/jobseeker",
+        "list": "results",
+        "fields": {
+          "title": "jobTitle",
+          "company": "employerName",
+          "location": "locationName",
+          "url": "jobUrl",
+          "description": "jobDescription",
+          "postedAt": "date",
+          "salary": "minimumSalary",
+          "remote": null
+        },
+        "notes": "date is dd/mm/yyyy. Full description: /api/1.0/jobs/{jobId}."
+      }
+    },
+    {
+      "id": "weworkremotely",
+      "name": "We Work Remotely",
+      "kind": "rss",
+      "homepage": "https://weworkremotely.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public RSS feeds published for syndication; link back to the job",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: remote-jobs.rss returned 200 with 100 items, newest 2026-12-04; programming category feed 25 items",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://weworkremotely.com/remote-jobs.rss",
+        "docs": "https://weworkremotely.com/remote-job-rss-feed",
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": "region",
+          "url": "link",
+          "description": "description",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "title is 'Company: Job title' (split on the first ': '). Category feeds: https://weworkremotely.com/categories/remote-programming-jobs.rss, remote-devops-sysadmin-jobs.rss, remote-design-jobs.rss etc. Item also has category and type."
+      }
+    },
+    {
+      "id": "python-org-jobs",
+      "name": "Python.org Job Board",
+      "kind": "rss",
+      "homepage": "https://www.python.org/jobs/",
+      "regions": [
+        "global"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public RSS feed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: feed returned 200 with 20 items, lastBuildDate 2026-12-04",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://www.python.org/jobs/feed/rss/",
+        "docs": null,
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": null,
+          "url": "link",
+          "description": "description",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "title is 'Job title, Company'; description starts with the location line. Items have no pubDate (use guid/lastBuildDate)."
+      }
+    },
+    {
+      "id": "nodesk",
+      "name": "NoDesk",
+      "kind": "rss",
+      "homepage": "https://nodesk.co/remote-jobs/",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public RSS feed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: feed returned 200 with 10 items, newest 2026-12-04",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://nodesk.co/remote-jobs/index.xml",
+        "docs": null,
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": null,
+          "url": "link",
+          "description": "description",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "title is 'Job title at Company'."
+      }
+    },
+    {
+      "id": "jobspresso",
+      "name": "Jobspresso",
+      "kind": "rss",
+      "homepage": "https://jobspresso.co",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public WordPress job feed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: feed returned 200 with 20 items, newest 2026-12-04",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://jobspresso.co/feed/?post_type=job_listing",
+        "docs": null,
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": null,
+          "location": null,
+          "url": "link",
+          "description": "content:encoded",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "WP Job Manager feed; search_keywords={query} is supported by WP Job Manager feeds."
+      }
+    },
+    {
+      "id": "realworkfromanywhere",
+      "name": "Real Work From Anywhere",
+      "kind": "rss",
+      "homepage": "https://www.realworkfromanywhere.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public RSS feed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: feed returned 200 with 137 items, newest 2026-12-04 (items not sorted by date)",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://www.realworkfromanywhere.com/rss.xml",
+        "docs": null,
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": "author",
+          "location": null,
+          "url": "link",
+          "description": "description",
+          "postedAt": "pubDate",
+          "salary": null,
+          "remote": null
+        },
+        "notes": "Only roles open to candidates anywhere in the world. Large feed (~1.3 MB)."
+      }
+    },
+    {
+      "id": "jobicy-rss",
+      "name": "Jobicy RSS",
+      "kind": "rss",
+      "homepage": "https://jobicy.com",
+      "regions": [
+        "remote",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public RSS feed; credit Jobicy with a link",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: feed returned 200 with 200 items",
+      "api": {
+        "auth": "none",
+        "keys": [],
+        "descriptionIsHtml": true,
+        "countries": null,
+        "url": "https://jobicy.com/feed/job_feed",
+        "docs": "https://jobicy.com/jobs-rss-feed",
+        "list": "rss.channel.item",
+        "fields": {
+          "title": "title",
+          "company": "job_listing:company",
+          "location": "job_listing:location",
+          "url": "link",
+          "description": "content:encoded",
+          "postedAt": "pubDate",
+          "salary": "job_listing:salary_min",
+          "remote": null
+        },
+        "notes": "Same data as the jobicy API entry; use one or the other."
+      }
+    },
+    {
+      "id": "uk-sponsor-register",
+      "name": "UK Register of licensed sponsors: workers (Home Office)",
+      "kind": "register",
+      "homepage": "https://www.gov.uk/government/publications/register-of-licensed-sponsors-workers",
+      "regions": [
+        "GB"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Open Government Licence data on GOV.UK",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: GOV.UK content API returned 200; current file SP_-_Worker_and_Temporary_Worker_Web_Register_-_2026-12-04.csv",
+      "register": {
+        "url": "https://www.gov.uk/api/content/government/publications/register-of-licensed-sponsors-workers",
+        "format": "csv",
+        "notes": "Fetch the content API JSON, take the first assets.publishing.service.gov.uk ...csv link (file name changes daily), download (~120k rows: Organisation Name, Town/City, County, Type & Rating, Route). Keep routes Skilled Worker / Global Business Mobility / Scale-up. A UK job needs a register match (or explicit sponsorship text) to be visa-viable. Cache 7 days."
+      }
+    },
+    {
+      "id": "nl-ind-recognised-sponsors",
+      "name": "NL IND public register of recognised sponsors (highly skilled migrants)",
+      "kind": "register",
+      "homepage": "https://ind.nl/en/public-register-recognised-sponsors",
+      "regions": [
+        "NL"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public HTML register on ind.nl",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: page returned 200 (~976 KB HTML table)",
+      "register": {
+        "url": "https://ind.nl/en/public-register-recognised-sponsors/public-register-regular-labour-and-highly-skilled-migrants",
+        "format": "html",
+        "notes": "HTML table of ~13k organisation names + KvK numbers. Kennismigrant visas need a recognised sponsor, so match the employer name before suggesting an NL job. Cache 7 days."
+      }
+    },
+    {
+      "id": "ie-dete-permits-by-company",
+      "name": "Ireland DETE employment permits issued to companies",
+      "kind": "register",
+      "homepage": "https://enterprise.gov.ie/en/what-we-do/workplace-and-skills/employment-permits/statistics/",
+      "regions": [
+        "IE"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Official statistics published by the Irish government",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: 2026 xlsx returned 200",
+      "register": {
+        "url": "https://enterprise.gov.ie/en/publications/publication-files/employment-permits-issued-to-companies-2026.xlsx",
+        "format": "xlsx",
+        "notes": "Ireland has no sponsor licence; companies that obtained permits this year (and last year: ...permits-issued-to-companies-2025.xlsx) are the best evidence they sponsor. Match on company name."
+      }
+    },
+    {
+      "id": "dk-siri-certified-companies",
+      "name": "Denmark SIRI certified companies (Fast-Track scheme)",
+      "kind": "register",
+      "homepage": "https://www.nyidanmark.dk/en-GB/Words-and-concepts/SIRI/Certified-companies",
+      "regions": [
+        "DK"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public HTML list on nyidanmark.dk",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: page returned 200 (~390 KB)",
+      "register": {
+        "url": "https://www.nyidanmark.dk/en-GB/Words-and-concepts/SIRI/Certified-companies",
+        "format": "html",
+        "notes": "~920 company names + CVR numbers. Match Jobnet ads by CVR, others by name. Certification speeds up permits; it is not required to sponsor."
+      }
+    },
+    {
+      "id": "ca-positive-lmia-employers",
+      "name": "Canada ESDC positive LMIA employers list",
+      "kind": "register",
+      "homepage": "https://open.canada.ca/data/dataset/90fed587-1364-4f33-a9ee-208181dc0b97",
+      "regions": [
+        "CA"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Open Government Licence - Canada",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: CKAN package_show returned 200; quarterly xlsx resources 2026Q1 and 2026Q2 listed",
+      "register": {
+        "url": "https://open.canada.ca/data/api/action/package_show?id=90fed587-1364-4f33-a9ee-208181dc0b97",
+        "format": "xlsx",
+        "notes": "Read result.resources[] and download the newest tfwp_YYYYqN_pos_en.xlsx files. Columns include employer, NOC code, approved positions; filter to tech NOCs (21211, 21231, 21232...)."
+      }
+    },
+    {
+      "id": "us-uscis-h1b-employer-hub",
+      "name": "USCIS H-1B Employer Data Hub",
+      "kind": "register",
+      "homepage": "https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public US government data",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: FY2023 CSV export returned 200; FY2024+ only in the Tableau hub",
+      "register": {
+        "url": "https://www.uscis.gov/sites/default/files/document/data/h1b_datahubexport-2023.csv",
+        "format": "csv",
+        "notes": "Employers with H-1B approvals = evidence they sponsor. Newer fiscal years: export from the Tableau view at bigdataanalyticspub-sb.uscis.dhs.gov (H1BEmployerDataHub). Cap-exempt employers (universities, non-profit research) skip the lottery."
+      }
+    },
+    {
+      "id": "pt-iapmei-tech-visa",
+      "name": "Portugal IAPMEI Tech Visa certified companies",
+      "kind": "register",
+      "homepage": "https://www.iapmei.pt",
+      "regions": [
+        "PT"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "allowed",
+      "policyNote": "Public PDF from the Portuguese agency IAPMEI",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: PDF returned 200 (list dated 2025-02-18; the user parsed 547 names into pt-techvisa-companies.json)",
+      "register": {
+        "url": "https://www.iapmei.pt/media/9626a269/20260811-180949_EmpresasCertificadas_TechVisa_18022025.pdf",
+        "format": "pdf",
+        "notes": "Tech Visa needs a certified employer; match employer names. Check IAPMEI for a newer PDF occasionally."
+      }
+    },
+    {
+      "id": "nz-accredited-employers",
+      "name": "New Zealand INZ accredited employers list (AEWV)",
+      "kind": "register",
+      "homepage": "https://www.immigration.govt.nz/work/requirements-for-work-visas/accredited-employers-list",
+      "regions": [
+        "NZ"
+      ],
+      "focus": [
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Public search on immigration.govt.nz behind Incapsula bot protection; no bulk download",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: not re-fetched (needs an Incapsula cookie); POST list-api endpoint taken from the user's working nz.mjs",
+      "register": {
+        "url": "https://www.immigration.govt.nz/list-api/getAPIResults/",
+        "format": "json",
+        "method": "POST",
+        "notes": "multipart form fields: query={employer}, collection=2, page=1. Only accredited employers can hire on the Accredited Employer Work Visa. Easier: open the list page in the signed-in browser."
+      }
+    },
+    {
+      "id": "linkedin",
+      "name": "LinkedIn Jobs",
+      "kind": "browser",
+      "role": "discovery-only",
+      "homepage": "https://www.linkedin.com/jobs",
+      "regions": [
+        "global",
+        "IN",
+        "US",
+        "GB",
+        "EU",
+        "AE",
+        "SG",
+        "AU"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "User Agreement forbids scraping/bots; use for discovery only at low volume, never auto-apply (Easy Apply skipped); apply on the company site",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: logged-in search URL answered 429 to curl (throttled, site live); logged-out guest endpoint returned 200 with ~25 job cards for keywords=python developer, location=India, f_TPR=r86400",
+      "search": {
+        "url": "https://www.linkedin.com/jobs/search/?keywords={query}&location={location}&f_TPR=r604800",
+        "query": "query",
+        "location": "query",
+        "notes": "Filters: f_TPR=r{seconds} posted within (r86400 = 24 h, r604800 = 7 d, r2592000 = 30 d); f_JT=F full-time, C contract, P part-time, I internship (comma-separated, encode as %2C); f_E=1 internship, 2 entry, 3 associate, 4 mid-senior; f_WT=1 on-site, 2 remote, 3 hybrid; geoId={id} instead of location for an exact region; start=25,50 pages."
+      },
+      "guest": {
+        "url": "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?keywords={query}&location={location}&f_JT=F&f_TPR=r86400&start={offset}",
+        "detail": "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{jobId}",
+        "parse": "HTML fragment of <li> cards: job id from urn:li:jobPosting:(\\d+); title .base-search-card__title; company .base-search-card__subtitle; location .job-search-card__location; date <time datetime>. 25 cards per page; stop when < 25. Detail page: description .description__text; 'apply-link-offsite' = apply on company site, 'apply-link-onsite' = Easy Apply (skip).",
+        "rateLimit": "Wait 3-6 s (random) between requests; on 429 or 999 back off 30 s x attempt (max 3 tries). The user's li-guest.mjs runs at most 3 pages per keyword/location.",
+        "viewUrl": "https://www.linkedin.com/jobs/view/{jobId}"
+      }
+    },
+    {
+      "id": "indeed",
+      "name": "Indeed",
+      "kind": "browser",
+      "homepage": "https://www.indeed.com",
+      "regions": [
+        "global",
+        "US",
+        "IN",
+        "GB",
+        "DE",
+        "NL",
+        "AE",
+        "SG",
+        "AU",
+        "CA"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping and automated access; keep volume low in the logged-in browser",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: in.indeed.com and uk.indeed.com search URLs returned the Indeed \"Security Check\" page to curl (site live); pattern matches the user's working indeed.mjs / indeed-nl.mjs",
+      "search": {
+        "url": "https://{cc}.indeed.com/jobs?q={query}&l={location}&fromage=14",
+        "query": "query",
+        "location": "query",
+        "notes": "Country domains: www.indeed.com (US), in.indeed.com, uk.indeed.com, de.indeed.com, nl.indeed.com, ae.indeed.com, sg.indeed.com, au.indeed.com, ca.indeed.com. fromage = max age in days; start=10,20 pages; &lang=en on bilingual sites. Job page: /viewjob?jk={jk}."
+      }
+    },
+    {
+      "id": "glassdoor",
+      "name": "Glassdoor",
+      "kind": "browser",
+      "homepage": "https://www.glassdoor.com",
+      "regions": [
+        "global",
+        "US",
+        "IN",
+        "GB"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping; robots.txt disallows /search/; part of Recruit/Indeed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: glassdoor.com/Job/jobs.htm?sc.keyword=python developer returned 200 and redirected (by IP) to glassdoor.co.in results \"3,959 Python developer jobs in India\"",
+      "search": {
+        "url": "https://www.glassdoor.com/Job/jobs.htm?sc.keyword={query}&locKeyword={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Redirects to a country site and an SEO URL (e.g. /Job/india-python-developer-jobs-SRCH_IL.0,5_KO6,22.htm). Location typing is fuzzy; type it in the page if locKeyword is ignored. A sign-in wall appears after a few pages."
+      }
+    },
+    {
+      "id": "welcome-to-the-jungle",
+      "name": "Welcome to the Jungle (formerly Otta)",
+      "kind": "browser",
+      "homepage": "https://www.welcometothejungle.com",
+      "regions": [
+        "FR",
+        "EU",
+        "GB",
+        "US"
+      ],
+      "focus": [
+        "tech",
+        "startups"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "No explicit bot terms found; robots.txt does not block /jobs; an API-style entry is wttj-algolia",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 \"Jobs | Welcome to the Jungle\"; app.otta.com now redirects to welcometothejungle.com/en (Otta rebranded)",
+      "search": {
+        "url": "https://www.welcometothejungle.com/en/jobs?query={query}&aroundQuery={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Otta is now Welcome to the Jungle; old app.otta.com links redirect."
+      }
+    },
+    {
+      "id": "xing",
+      "name": "XING Jobs",
+      "kind": "browser",
+      "homepage": "https://www.xing.com/jobs",
+      "regions": [
+        "DE",
+        "AT",
+        "CH"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "robots.txt disallows /app/search but not /jobs/search; terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 and redirected to /jobs/search/ki?keywords=...",
+      "search": {
+        "url": "https://www.xing.com/jobs/search?keywords={query}&location={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Redirects to /jobs/search/ki (AI-ranked results)."
+      }
+    },
+    {
+      "id": "eures",
+      "name": "EURES (EU job mobility portal)",
+      "kind": "browser",
+      "homepage": "https://europa.eu/eures/portal/jv-se/home",
+      "regions": [
+        "EU",
+        "DE",
+        "NL",
+        "IE",
+        "FR",
+        "SE",
+        "DK",
+        "NO",
+        "FI",
+        "PL"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid screen scraping or automated extraction; only EURES partners may use the API",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: curl from this network failed TLS (corporate proxy, untrusted root on europa.eu); URL pattern confirmed from current europa.eu result pages; 2.6M vacancies listed",
+      "search": {
+        "url": "https://europa.eu/eures/portal/jv-se/search?page=1&resultsPerPage=50&orderBy=MOST_RECENT&keywordsEverywhere={query}&locationCodes={country}&lang=en",
+        "query": "query",
+        "location": "query",
+        "notes": "locationCodes is a lowercase ISO-2 country (dk, de, nl ...). Also experience=up_to_1_year,between_1_and_2_years and requiredLanguages=en(C2). The user's scans found keyword search weak (returns unrelated jobs) and ads mostly in local languages."
+      }
+    },
+    {
+      "id": "relocate-me",
+      "name": "Relocate.me",
+      "kind": "browser",
+      "homepage": "https://relocate.me",
+      "regions": [
+        "EU",
+        "global"
+      ],
+      "focus": [
+        "tech",
+        "visa-sponsorship"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: international-jobs page returned 200; small board (~24 live listings when the user last scanned)",
+      "search": {
+        "url": "https://relocate.me/international-jobs",
+        "query": null,
+        "location": null,
+        "notes": "Every listing offers relocation and visa help. No query param: read the list and filter locally."
+      }
+    },
+    {
+      "id": "naukri",
+      "name": "Naukri.com",
+      "kind": "browser",
+      "homepage": "https://www.naukri.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping/automated access; use the logged-in browser at low volume",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: slug URL returned 200 (client-rendered shell); the page loads results from /jobapi/v3/search, which the user's hyd-naukri.mjs captures",
+      "search": {
+        "url": "https://www.naukri.com/{query}-jobs-in-{location}?experience={years}&jobAge=30",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: https://www.naukri.com/{query}-jobs. Page 2: append -2 to the path ({query}-jobs-in-{location}-2). Location slugs: bangalore, hyderabad-secunderabad, delhi-ncr, mumbai, pune, chennai. Results arrive as JSON from /jobapi/v3/search (jobDetails[]: title, companyName, placeholders[] experience/salary/location, jdURL, footerPlaceholderLabel). Job URL = https://www.naukri.com + jdURL."
+      }
+    },
+    {
+      "id": "foundit",
+      "name": "foundit (formerly Monster India)",
+      "kind": "browser",
+      "homepage": "https://www.foundit.in",
+      "regions": [
+        "IN",
+        "SG",
+        "AE",
+        "MENA",
+        "APAC"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; robots.txt does not block /srp; keep volume low",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 '1317 Results Found for Python Developer Jobs in Bengaluru'",
+      "search": {
+        "url": "https://www.foundit.in/srp/results?query={query}&locations={location}&experienceRanges=0~{years}&sort=1",
+        "query": "query",
+        "location": "query",
+        "notes": "Gulf: www.foundit.ae; Singapore/SEA: www.foundit.sg (same paths). In a signed-in tab, fetch('/middleware/jobsearch?sort=1&limit=50&start=0&query={double-encoded query}&experienceRanges=1~2') returns JSON (jobSearchResponse.data[]) as the user's foundit-api.mjs does."
+      }
+    },
+    {
+      "id": "instahyre",
+      "name": "Instahyre",
+      "kind": "browser",
+      "homepage": "https://www.instahyre.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": true,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; search pages public, applying needs login",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: slug URL returned 200 'Python Developer jobs in Bangalore | Apply to 7870 ...'",
+      "search": {
+        "url": "https://www.instahyre.com/{query}-jobs-in-{location}/",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /{query}-jobs/. JSON alternative: see instahyre-api."
+      }
+    },
+    {
+      "id": "cutshort",
+      "name": "Cutshort",
+      "kind": "browser",
+      "homepage": "https://cutshort.io",
+      "regions": [
+        "IN",
+        "remote"
+      ],
+      "focus": [
+        "tech",
+        "startups"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /jobs/python-jobs returned 200 '4374+ Python Jobs in India'",
+      "search": {
+        "url": "https://cutshort.io/jobs/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /jobs/{query}-jobs. Bengaluru slug is bangalore-bengaluru. Applying needs login."
+      }
+    },
+    {
+      "id": "hirist",
+      "name": "Hirist (hirist.com, formerly hirist.tech)",
+      "kind": "browser",
+      "homepage": "https://www.hirist.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: hirist.tech now redirects to hirist.com; /k/python-developer-jobs returned 200 with December 2026 results",
+      "search": {
+        "url": "https://www.hirist.com/k/{query}-jobs?minexp=0&maxexp={years}&posting=30",
+        "query": "slug",
+        "location": null,
+        "notes": "Domain moved from hirist.tech to hirist.com (old links redirect). /search/{query} also works. posting = days since posted. Sister site of iimjobs."
+      }
+    },
+    {
+      "id": "iimjobs",
+      "name": "iimjobs",
+      "kind": "browser",
+      "homepage": "https://www.iimjobs.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "management",
+        "executive"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /k/product-manager-jobs returned 200 'product manager Jobs ... December 2026'",
+      "search": {
+        "url": "https://www.iimjobs.com/k/{query}-jobs",
+        "query": "slug",
+        "location": null,
+        "notes": "/search/{query}-jobs also works. Management/MBA roles."
+      }
+    },
+    {
+      "id": "wellfound",
+      "name": "Wellfound (formerly AngelList Talent)",
+      "kind": "browser",
+      "homepage": "https://wellfound.com",
+      "regions": [
+        "US",
+        "IN",
+        "global",
+        "remote"
+      ],
+      "focus": [
+        "startups",
+        "tech"
+      ],
+      "loginRequired": true,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; robots.txt disallows /_jobs/ and ?role= query URLs",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /role/l/python-developer/bangalore returned 200 'Python Developer Jobs in Bengaluru, India'",
+      "search": {
+        "url": "https://wellfound.com/role/l/{query}/{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Without location: /role/{query} (e.g. /role/r/software-engineer for remote). Applying needs a Wellfound profile."
+      }
+    },
+    {
+      "id": "shine",
+      "name": "Shine.com",
+      "kind": "browser",
+      "homepage": "https://www.shine.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: slug URL returned 200 'Python Developer Jobs in Bangalore - 3,082 ...'",
+      "search": {
+        "url": "https://www.shine.com/job-search/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /job-search/{query}-jobs."
+      }
+    },
+    {
+      "id": "internshala-jobs",
+      "name": "Internshala Jobs",
+      "kind": "browser",
+      "homepage": "https://internshala.com/jobs",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "freshers",
+        "internships"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; robots.txt disallows /job/search/",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /jobs/python-django-jobs-in-bangalore/ returned 200 '44 Vacancies in Dec 2026'",
+      "search": {
+        "url": "https://internshala.com/jobs/{query}-jobs-in-{location}/",
+        "query": "slug",
+        "location": "slug",
+        "notes": "query must be an Internshala category slug (python-django, web-development, data-science, machine-learning ...). Internships: https://internshala.com/internships/{query}-internship-in-{location}/."
+      }
+    },
+    {
+      "id": "timesjobs",
+      "name": "TimesJobs",
+      "kind": "browser",
+      "homepage": "https://www.timesjobs.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: old /candidate/job-search.html now redirects to /job-search on a rebuilt (Next.js) site; page title reads 'Cand - Job Search Platform' with TimesJobs branding; results are client-rendered",
+      "search": {
+        "url": "https://www.timesjobs.com/job-search?searchType=personalizedSearch&from=submit&txtKeywords={query}&txtLocation={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Site rebuilt in 2026; re-check the result-list layout if extraction fails."
+      }
+    },
+    {
+      "id": "apna",
+      "name": "apna",
+      "kind": "browser",
+      "homepage": "https://apna.co",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "all",
+        "freshers"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /jobs/python-developer-jobs-in-bengaluru returned 200 '109+ Vacancies in December 2026'",
+      "search": {
+        "url": "https://apna.co/jobs/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Free-text alternative: https://apna.co/jobs?search=true&text={query} (query-encoded). Mostly entry-level and blue/grey-collar roles."
+      }
+    },
+    {
+      "id": "unstop",
+      "name": "Unstop (formerly Dare2Compete)",
+      "kind": "browser",
+      "homepage": "https://unstop.com/jobs",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "freshers",
+        "internships"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 (client-rendered)",
+      "search": {
+        "url": "https://unstop.com/jobs?searchTerm={query}",
+        "query": "query",
+        "location": null,
+        "notes": "Freshers, internships, hiring challenges."
+      }
+    },
+    {
+      "id": "freshersworld",
+      "name": "Freshersworld",
+      "kind": "browser",
+      "homepage": "https://www.freshersworld.com",
+      "regions": [
+        "IN"
+      ],
+      "focus": [
+        "freshers"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /jobs/jobsearch/python-jobs-in-bangalore returned 200 'Jobs in bangalore for python'",
+      "search": {
+        "url": "https://www.freshersworld.com/jobs/jobsearch/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Entry-level roles."
+      }
+    },
+    {
+      "id": "dice",
+      "name": "Dice",
+      "kind": "browser",
+      "homepage": "https://www.dice.com",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "robots.txt disallows /jobs?q*; terms forbid automated access",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 'Search Jobs | Dice.com'",
+      "search": {
+        "url": "https://www.dice.com/jobs?q={query}&location={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "filters.postedDate=SEVEN; filters.employmentType=FULLTIME|CONTRACTS."
+      }
+    },
+    {
+      "id": "ziprecruiter",
+      "name": "ZipRecruiter",
+      "kind": "browser",
+      "homepage": "https://www.ziprecruiter.com",
+      "regions": [
+        "US",
+        "GB",
+        "CA"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping/automated access",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: curl got a bot-protection challenge (403, site live)",
+      "search": {
+        "url": "https://www.ziprecruiter.com/jobs-search?search={query}&location={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "UK: www.ziprecruiter.co.uk/jobs/search?q={query}&l={location}."
+      }
+    },
+    {
+      "id": "monster",
+      "name": "Monster",
+      "kind": "browser",
+      "homepage": "https://www.monster.com",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid automated access; DataDome bot protection",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: DataDome challenge (403) to curl; site live. Monster + CareerBuilder went through Chapter 11 in June 2025 and the job boards were bought by BOLD (Jul 2025)",
+      "search": {
+        "url": "https://www.monster.com/jobs/search?q={query}&where={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Now owned by BOLD; much smaller listing volume than before 2025. Monster India is now foundit (separate company)."
+      }
+    },
+    {
+      "id": "careerbuilder",
+      "name": "CareerBuilder",
+      "kind": "browser",
+      "homepage": "https://www.careerbuilder.com",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid automated access; bot protection",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: bot challenge (403) to curl; site live; owned by BOLD since the 2025 bankruptcy sale",
+      "search": {
+        "url": "https://www.careerbuilder.com/jobs?keywords={query}&location={location}",
+        "query": "query",
+        "location": "query",
+        "notes": null
+      }
+    },
+    {
+      "id": "simplyhired",
+      "name": "SimplyHired",
+      "kind": "browser",
+      "homepage": "https://www.simplyhired.com",
+      "regions": [
+        "US"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Owned by Recruit (Indeed); Indeed-style terms forbid scraping",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: curl got a bot-protection challenge (403, site live); still running in 2026, applications go through Indeed",
+      "search": {
+        "url": "https://www.simplyhired.com/search?q={query}&l={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "Mostly duplicates Indeed listings; low priority."
+      }
+    },
+    {
+      "id": "builtin",
+      "name": "Built In",
+      "kind": "browser",
+      "homepage": "https://builtin.com/jobs",
+      "regions": [
+        "US",
+        "remote"
+      ],
+      "focus": [
+        "tech",
+        "startups"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "robots.txt disallows /search/ but not /jobs; terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: search URL returned 200 'Best Tech Jobs & Startup Jobs 2026 | Built In'",
+      "search": {
+        "url": "https://builtin.com/jobs?search={query}&city={location}",
+        "query": "query",
+        "location": "query",
+        "notes": "city works with state and country params (city=New+York&state=New+York&country=USA); remote: https://builtin.com/jobs/remote?search={query}."
+      }
+    },
+    {
+      "id": "yc-work-at-a-startup",
+      "name": "Y Combinator Work at a Startup",
+      "kind": "browser",
+      "homepage": "https://www.workatastartup.com",
+      "regions": [
+        "US",
+        "global",
+        "remote"
+      ],
+      "focus": [
+        "startups",
+        "tech"
+      ],
+      "loginRequired": true,
+      "automationPolicy": "unknown",
+      "policyNote": "Needs a YC account; terms not reviewed",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: curl gets 406 (blocks non-browser clients); site live; the user's waas-scan/waas-algolia scripts work from the logged-in browser",
+      "search": {
+        "url": "https://www.workatastartup.com/companies?query={query}&remote=yes&jobType=fulltime",
+        "query": "query",
+        "location": null,
+        "notes": "Search runs through Algolia from the logged-in page. Public alternative without login: yc-jobs."
+      }
+    },
+    {
+      "id": "yc-jobs",
+      "name": "Y Combinator Jobs (public)",
+      "kind": "browser",
+      "homepage": "https://www.ycombinator.com/jobs",
+      "regions": [
+        "US",
+        "global",
+        "remote"
+      ],
+      "focus": [
+        "startups",
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /jobs/role/software-engineer returned 200 'Software Engineer jobs at Y Combinator startups'",
+      "search": {
+        "url": "https://www.ycombinator.com/jobs/role/{query}",
+        "query": "slug",
+        "location": null,
+        "notes": "Role slugs: software-engineer, product-manager, designer, sales-manager, marketing, operations, recruiting-hr, science, support. No free-text search."
+      }
+    },
+    {
+      "id": "reed",
+      "name": "Reed.co.uk",
+      "kind": "browser",
+      "homepage": "https://www.reed.co.uk",
+      "regions": [
+        "GB"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; official keyed API exists (reed-api)",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: slug URL returned 200 'Python Developer Jobs in London | Reed.co.uk'",
+      "search": {
+        "url": "https://www.reed.co.uk/jobs/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /jobs/{query}-jobs."
+      }
+    },
+    {
+      "id": "totaljobs",
+      "name": "Totaljobs",
+      "kind": "browser",
+      "homepage": "https://www.totaljobs.com",
+      "regions": [
+        "GB"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "StepStone group; terms forbid automated access; Akamai bot protection",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: bot protection (403) to curl; site live",
+      "search": {
+        "url": "https://www.totaljobs.com/jobs/{query}/in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /jobs/{query}."
+      }
+    },
+    {
+      "id": "stepstone-de",
+      "name": "StepStone (Germany)",
+      "kind": "browser",
+      "homepage": "https://www.stepstone.de",
+      "regions": [
+        "DE"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid automated access; Akamai bot protection",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: bot protection (403) to curl; site live",
+      "search": {
+        "url": "https://www.stepstone.de/jobs/{query}/in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Other StepStone sites: stepstone.at, stepstone.be, stepstone.nl. Most listings in German."
+      }
+    },
+    {
+      "id": "bayt",
+      "name": "Bayt.com",
+      "kind": "browser",
+      "homepage": "https://www.bayt.com",
+      "regions": [
+        "MENA",
+        "AE",
+        "SA",
+        "QA",
+        "KW",
+        "BH",
+        "OM",
+        "EG",
+        "JO"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; Cloudflare bot protection",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: curl got a bot-protection challenge (403, site live)",
+      "search": {
+        "url": "https://www.bayt.com/en/{country}/jobs/{query}-jobs-in-{location}/",
+        "query": "slug",
+        "location": "slug",
+        "notes": "country slug: uae, saudi-arabia, qatar, kuwait, bahrain, oman, egypt, jordan. Without city: /en/{country}/jobs/{query}-jobs/. Whole region: /en/international/jobs/{query}-jobs/."
+      }
+    },
+    {
+      "id": "gulftalent",
+      "name": "GulfTalent",
+      "kind": "browser",
+      "homepage": "https://www.gulftalent.com",
+      "regions": [
+        "MENA",
+        "AE",
+        "SA",
+        "QA",
+        "KW",
+        "BH",
+        "OM"
+      ],
+      "focus": [
+        "all",
+        "professional"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "robots.txt disallows /jobs/search and /api/jobs/search",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: /uae/jobs/title/python-developer returned 200 'Python Developer Jobs in UAE (Dec 2026)'",
+      "search": {
+        "url": "https://www.gulftalent.com/{country}/jobs/title/{query}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "country slug: uae, saudi-arabia, qatar, kuwait, bahrain, oman. Keyword search (/jobs/search?keyword=) is disallowed in robots.txt, so prefer the title pages."
+      }
+    },
+    {
+      "id": "naukrigulf",
+      "name": "Naukrigulf",
+      "kind": "browser",
+      "homepage": "https://www.naukrigulf.com",
+      "regions": [
+        "MENA",
+        "AE",
+        "SA",
+        "QA",
+        "KW",
+        "BH",
+        "OM"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Info Edge (Naukri) group; terms forbid scraping",
+      "status": "documented",
+      "verifiedNote": "2026-12-04: curl timed out from this network (no response); site live per current search-engine results, e.g. naukrigulf.com/jobs-in-dubai showing 10,920 jobs (Dec 2026)",
+      "search": {
+        "url": "https://www.naukrigulf.com/{query}-jobs-in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Location optional: /{query}-jobs. City/country slugs: dubai, abu-dhabi, uae, saudi-arabia, riyadh, qatar, doha."
+      }
+    },
+    {
+      "id": "seek-au",
+      "name": "SEEK (Australia)",
+      "kind": "browser",
+      "homepage": "https://www.seek.com.au",
+      "regions": [
+        "AU"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping/automated access; no public API",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: bot protection (403) to curl; site live",
+      "search": {
+        "url": "https://www.seek.com.au/{query}-jobs/in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "location slug keeps capitals and state, e.g. in-Sydney-NSW-2000 or in-All-Sydney-NSW; location optional: /{query}-jobs. daterange=7 limits age."
+      }
+    },
+    {
+      "id": "seek-nz",
+      "name": "SEEK (New Zealand)",
+      "kind": "browser",
+      "homepage": "https://nz.seek.com",
+      "regions": [
+        "NZ"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "Terms forbid scraping/automated access",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: seek.co.nz now redirects to nz.seek.com (domain moved in 2026); bot challenge to curl, site live",
+      "search": {
+        "url": "https://nz.seek.com/{query}-jobs/in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "Old seek.co.nz links redirect to nz.seek.com. Location like in-Auckland."
+      }
+    },
+    {
+      "id": "jobstreet",
+      "name": "Jobstreet by SEEK (Southeast Asia)",
+      "kind": "browser",
+      "homepage": "https://www.jobstreet.com",
+      "regions": [
+        "SG",
+        "MY",
+        "PH",
+        "ID",
+        "APAC"
+      ],
+      "focus": [
+        "all"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "restricted",
+      "policyNote": "SEEK platform; terms forbid scraping",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: sg.jobstreet.com and my.jobstreet.com search URLs gave a bot challenge (403) to curl; sites live",
+      "search": {
+        "url": "https://{cc}.jobstreet.com/{query}-jobs/in-{location}",
+        "query": "slug",
+        "location": "slug",
+        "notes": "cc: sg, my, ph, id. Location like in-Singapore, in-Kuala-Lumpur. Hong Kong/Thailand use Jobsdb (hk.jobsdb.com, th.jobsdb.com) with the same paths."
+      }
+    },
+    {
+      "id": "mycareersfuture-web",
+      "name": "MyCareersFuture (web search)",
+      "kind": "browser",
+      "homepage": "https://www.mycareersfuture.gov.sg",
+      "regions": [
+        "SG"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Government site; JSON alternative in mycareersfuture-sg",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: job pages and API live (see mycareersfuture-sg)",
+      "search": {
+        "url": "https://www.mycareersfuture.gov.sg/search?search={query}&sortBy=new_posting_date",
+        "query": "query",
+        "location": null,
+        "notes": "Prefer the mycareersfuture-sg API entry."
+      }
+    },
+    {
+      "id": "tokyodev",
+      "name": "TokyoDev",
+      "kind": "browser",
+      "homepage": "https://www.tokyodev.com",
+      "regions": [
+        "JP"
+      ],
+      "focus": [
+        "tech"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Terms not reviewed; server-rendered HTML",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: jobs list with japanese_requirement=none&applicant_location=apply_from_abroad returned 200",
+      "search": {
+        "url": "https://www.tokyodev.com/jobs?japanese_requirement=none&applicant_location=apply_from_abroad&category={query}",
+        "query": "slug",
+        "location": null,
+        "notes": "category slugs: backend, frontend, fullstack, machine-learning, data, devops, mobile. No free-text search; filters are the main value (no Japanese required, can apply from abroad)."
+      }
+    },
+    {
+      "id": "job-bank-ca",
+      "name": "Job Bank (Government of Canada)",
+      "kind": "browser",
+      "homepage": "https://www.jobbank.gc.ca",
+      "regions": [
+        "CA"
+      ],
+      "focus": [
+        "all",
+        "government"
+      ],
+      "loginRequired": false,
+      "automationPolicy": "unknown",
+      "policyNote": "Government site; terms not reviewed; server-rendered HTML",
+      "status": "verified",
+      "verifiedNote": "2026-12-04: searchstring=python returned 200 'python in various locations - Search - Job Bank' with /jobsearch/jobposting/{id} links",
+      "search": {
+        "url": "https://www.jobbank.gc.ca/jobsearch/jobsearch?searchstring={query}&locationstring={location}&sort=D",
+        "query": "query",
+        "location": "query",
+        "notes": "page={n} for more. Job page: https://www.jobbank.gc.ca/jobsearch/jobposting/{id}; its 'Who can apply' section says whether candidates without a Canadian work permit are accepted."
+      }
+    }
+  ]
+}

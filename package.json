@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "start": "node bin/applypilot.mjs",
+    "start": "node --use-system-ca bin/applypilot.mjs",
+    "ui": "node --use-system-ca ui/server.mjs",
     "test:browser": "node test/browser.smoke.mjs",
     "test:e2e": "node --test test/e2e.test.mjs",
     "e2e:live": "node scripts/e2e-live.mjs",
@@ -26,6 +27,7 @@
   "license": "MIT",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "pdfjs-dist": "^5.7.284",
     "zod": "^4.6.7"
   }
 }

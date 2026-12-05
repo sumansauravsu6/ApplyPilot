@@ -29,6 +29,22 @@ export async function approve(action, summary, details, { humanRequired = false 
   return ok;
 }
 
+// Questions the agent can't answer truthfully from the profile (or password/CAPTCHA hand-offs) go to the human.
+let asker = null;
+export const setAsker = (fn) => { asker = fn; };
+
+export async function askHuman(question) {
+  let answer;
+  if (asker) answer = await asker(question);
+  else if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    answer = await rl.question(`\n[agent asks] ${question}\n> `);
+    rl.close();
+  } else return 'No human is available right now. Stop and finish with status needs_user_input.';
+  audit('ask_human', { question });
+  return answer || '(no answer)';
+}
+
 // ---------- Blind screening ----------
 // Strip direct identifiers and common proxies for protected characteristics before any scoring
 // model sees the resume. The LLM-built blind profile (employer/screen.mjs) is the second layer.
@@ -86,16 +102,17 @@ export function stripProtected(obj) {
 
 // ---------- Rate limits ----------
 // Returns { ok, reason }. Blocks duplicates, daily volume and repeated hits on one company.
-export function canApply(applications, job) {
-  const c = config().candidate;
+export function canApply(applications, job, limits) {
+  const c = { ...config().candidate, ...limits };
   const applied = applications.filter((a) => a.appliedAt);
   if (applied.some((a) => a.jobId === job.id)) return { ok: false, reason: 'already applied to this job' };
   const today = new Date().toISOString().slice(0, 10);
   const todayCount = applied.filter((a) => a.appliedAt.startsWith(today)).length;
-  if (todayCount >= c.maxApplicationsPerDay) return { ok: false, reason: `daily limit reached (${todayCount}/${c.maxApplicationsPerDay})` };
+  // 0 (or empty) means no limit, as in the person's own AutoForms workflow.
+  if (c.maxApplicationsPerDay > 0 && todayCount >= c.maxApplicationsPerDay) return { ok: false, reason: `daily limit reached (${todayCount}/${c.maxApplicationsPerDay})` };
   const since = Date.now() - 30 * 864e5;
   const company = applied.filter((a) => a.company?.toLowerCase() === job.company?.toLowerCase() && Date.parse(a.appliedAt) > since).length;
-  if (company >= c.maxApplicationsPerCompanyPer30Days) return { ok: false, reason: `already ${company} applications to ${job.company} in 30 days` };
+  if (c.maxApplicationsPerCompanyPer30Days > 0 && company >= c.maxApplicationsPerCompanyPer30Days) return { ok: false, reason: `already ${company} applications to ${job.company} in 30 days` };
   return { ok: true };
 }
 

@@ -1,5 +1,6 @@
 import { hash } from './store.mjs';
-import { openTab } from './browser.mjs';
+import { workTab } from './browser.mjs';
+import { countryOf } from './sponsors.mjs';
 
 // Job sources. Public ATS job-board APIs come first: they are official, structured, and lead to the company's
 // own apply page (which converts ~3x better than aggregators). Any other page is read through AutoForms.
@@ -46,7 +47,7 @@ export const ATS = {
 
 /** Any job list page (career site, board search URL): AutoForms returns the list as items, then each posting is read. */
 export async function fromPage(listUrl, { company = null, max = 15 } = {}) {
-  const page = await openTab(listUrl);
+  const page = await workTab('search', listUrl);
   try {
     const res = await page.items(max, true);
     const list = (res.lists || [res]).find((l) => l.items?.length) || { items: [] };
@@ -76,24 +77,53 @@ export async function collect(sources) {
 
 const REGIONS = /\b(us|usa|united states|canada|uk|united kingdom|emea|europe|eu|apac|asia|india|latam|germany|france|australia|singapore|japan|mexico|brazil|ireland|netherlands|spain|poland|uae)\b/i;
 
+// Functions far from what the person looks for. Skipped by title (before any description is read) unless the
+// person's own roles or keywords name them.
+const OFF_TRACK = ['sales', 'presales', 'pre sales', 'business development', 'account executive', 'account manager', 'key account', 'delivery manager', 'delivery lead', 'delivery head', 'service delivery', 'engagement manager', 'relationship manager', 'marketing', 'recruiter', 'talent acquisition', 'customer success', 'customer support', 'telecaller', 'tele sales', 'inside sales', 'bpo', 'collections', 'insurance advisor', 'counsellor', 'counselor'];
+const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim().split(' ').filter(Boolean);
+// A keyword matches when all its words are in the title, as whole words ("ai engineer" fits "AI/ML Engineer";
+// "rag" does not fit "Storage"); a word of 3+ letters also takes a plural ("llm" fits "LLMs").
+const hasWords = (titleWords, kw) => words(kw).every((k) => titleWords.some((t) => t === k || (k.length >= 3 && (t === `${k}s` || t === `${k}es`))));
+/** Does this title fit what the person is looking for? Checked before anything is opened or judged. */
+export function titleFits(title, prefs = {}) {
+  const t = words(title);
+  if (!t.length) return false;
+  const want = prefs.titleKeywords?.length ? prefs.titleKeywords : prefs.roles || [];
+  if (want.length && !want.some((w) => hasWords(t, w))) return false;
+  const own = words([...(prefs.roles || []), ...(prefs.titleKeywords || [])].join(' '));
+  const avoid = [...(prefs.avoidTitleKeywords || []), ...(prefs.fitRules?.excludeRoleTypes || []), ...OFF_TRACK.filter((o) => !words(o).every((w) => own.includes(w)))];
+  return !avoid.some((a) => hasWords(t, a));
+}
+
 // Cheap deterministic filter before any LLM call: title, location/remote, exclusions, staleness.
+// Old and new city names are the same place ("Bangalore" on one site, "Bengaluru" in the person's preferences).
+const CITY = [[/\bbangalore\b/g, 'bengaluru'], [/\bgurgaon\b/g, 'gurugram'], [/\bbombay\b/g, 'mumbai'], [/\bmadras\b/g, 'chennai'], [/\bcalcutta\b/g, 'kolkata'], [/\bpoona\b/g, 'pune'], [/\bnew delhi\b/g, 'delhi'], [/\btrivandrum\b/g, 'thiruvananthapuram'], [/\bcochin\b/g, 'kochi'], [/\bmysore\b/g, 'mysuru'], [/\bmunich\b/g, 'münchen'], [/\bcologne\b/g, 'köln'], [/\bthe hague\b/g, 'den haag']];
+export const place = (s) => CITY.reduce((t, [re, to]) => t.replace(re, to), String(s || '').toLowerCase());
+
 export function prefilter(jobs, prefs, { maxAgeDays = 45 } = {}) {
-  const lc = (s) => (s || '').toLowerCase();
-  const want = (prefs.titleKeywords || prefs.roles || []).map(lc);
-  const avoid = (prefs.avoidTitleKeywords || []).map(lc);
-  const excluded = (prefs.excludeCompanies || []).map(lc);
+  const lc = place;
+  const excluded = (prefs.excludeCompanies || []).map((c) => String(c).toLowerCase());
   const locs = (prefs.locations || []).map(lc);
+  const targets = (prefs.countries || []).map((c) => countryOf(c)).filter(Boolean);
+  const home = countryOf(prefs.fitRules?.homeCountry || '') || targets[0] || null;
+  const cities = (prefs.cities || []).map(lc);
   return jobs.filter((j) => {
-    const t = lc(j.title);
-    if (want.length && !want.some((w) => t.includes(w))) return false;
-    if (avoid.some((w) => t.includes(w))) return false;
-    if (excluded.includes(lc(j.company))) return false;
+    if (!titleFits(j.title, prefs)) return false;
+    if (excluded.includes(String(j.company || '').toLowerCase())) return false;
     const loc = lc(j.location);
     const isRemote = j.remote || /remote|anywhere|worldwide/.test(loc);
     // "Remote - US" is not remote for someone in Bengaluru: a region qualifier must match the candidate's regions.
     const regionOk = !REGIONS.test(loc) || /anywhere|worldwide|global/.test(loc) || [...locs, ...(prefs.remoteRegions || []).map(lc)].some((l) => loc.includes(l));
-    const remoteOk = prefs.remote !== 'onsite_only' && isRemote && regionOk;
-    if (locs.length && !remoteOk && !locs.some((l) => lc(j.location).includes(l))) return false;
+    // A job in one of the chosen countries counts by country ("London" is in the UK); in the home country,
+    // preferred cities still narrow it down. "Remote" based in a country the person didn't choose (Berlin,
+    // Warszawa) usually means living there, so it doesn't count as remote for them.
+    const cc = countryOf(j.location, home);
+    const elsewhere = cc && targets.length && !targets.includes(cc) && !/anywhere|worldwide|global/.test(loc);
+    const remoteOk = prefs.remote !== 'onsite_only' && isRemote && regionOk && !elsewhere;
+    // "Multiple locations" / "Pan India" in the home country may well include the person's city.
+    const anyCity = /multiple locations|pan india|across india|various locations/.test(loc);
+    const byCountry = cc && targets.includes(cc) && (cc !== home || !cities.length || anyCity || cities.some((c) => loc.includes(c)));
+    if (locs.length && !remoteOk && !byCountry && !locs.some((l) => lc(j.location).includes(l))) return false;
     if (prefs.remote === 'remote_only' && !remoteOk) return false;
     return true;
   }).map((j) => {

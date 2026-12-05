@@ -52,6 +52,7 @@ const OVERRIDES = {
     const profile = between(t, 'blind_profile');
     return { ...o, criteria: rubric.criteria.map((c) => ({ id: c.id, score: clamp(Math.round(overlap(`${c.name} ${(c.keywords || []).join(' ')} ${c.description}`, profile) * 8), 0, 4), evidence: ['mock'], reasoning: 'mock overlap', transferable: false })), knockouts: (rubric.knockouts || []).map((k) => ({ id: k.id, status: 'unknown', evidence: 'not stated' })), strengths: ['mock strength'], concerns: ['mock concern'], verifyInInterview: [] };
   },
+  'candidate.apply.step': (t, o) => ({ ...o, thought: 'mock backend', tool: 'finish', args: JSON.stringify({ status: 'needs_user_input', notes: 'The mock backend does not fill real forms; pick a model connection to apply on the web.' }) }),
   'employer.feedback': (t, o) => ({ ...o, outcome: /Outcome: advance/.test(t) ? 'advance' : /Outcome: hold/.test(t) ? 'hold' : 'not_selected', message: 'Thank you for applying. Mock feedback.', strengths: ['mock'], gaps: [{ gap: 'mock gap', howToClose: 'mock' }], alternateRoles: [] }),
   'match.adjudicate': (t, o) => { const d = JSON.parse(t.match(/>\n(\{[\s\S]*\})\n<\/d/)?.[1] || '{"to_decide":[]}'); return { verdicts: (d.to_decide || []).map((r) => ({ id: r.id, verdict: 'unclear', evidenceIds: [], reason: 'mock' })), roleFit: { seniority: 60, trajectory: 60, overall: 60, note: 'mock' } }; },
 };

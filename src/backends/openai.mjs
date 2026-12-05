@@ -7,22 +7,28 @@ import { z } from 'zod';
 // Endpoints differ in which optional parameters they accept, so a rejected parameter is dropped and the
 // request retried once without it; what worked is remembered for the rest of the run.
 
-const env = (k, d = '') => process.env[k] || d;
-export const model = () => env('OPENAI_MODEL');
-export const configured = () => Boolean(env('OPENAI_BASE_URL') && env('OPENAI_API_KEY') && env('OPENAI_MODEL'));
+// The same code serves local model servers (Ollama, LM Studio, llama.cpp) under the LOCAL_ prefix: LOCAL_BASE_URL,
+// LOCAL_MODEL and an optional LOCAL_API_KEY. Ollama's OpenAI-compatible endpoint is the default.
+const LOCAL_DEFAULTS = { BASE_URL: 'http://localhost:11434/v1', API_KEY: 'local' };
+let prefix = 'OPENAI_';
+export const use = (p) => { prefix = p; };
+const env = (k, d = '') => process.env[prefix + k] || (prefix === 'LOCAL_' && LOCAL_DEFAULTS[k]) || d;
+export const model = () => env('MODEL');
+export const configured = () => Boolean(env('BASE_URL') && env('API_KEY') && env('MODEL'));
 
-const unsupported = new Set(); // parameters this endpoint rejected
+const rejected = new Map(); // per endpoint: parameters it rejected
+const unsupportedFor = () => { const k = `${prefix}${env('BASE_URL')}`; if (!rejected.has(k)) rejected.set(k, new Set()); return rejected.get(k); };
 const EFFORT = { low: 'low', medium: 'medium', high: 'high', xhigh: 'high', max: 'high' };
 
 function url() {
-  const base = env('OPENAI_BASE_URL').replace(/\/+$/, '');
-  const v = env('OPENAI_API_VERSION');
+  const base = env('BASE_URL').replace(/\/+$/, '');
+  const v = env('API_VERSION');
   return `${base}/chat/completions${v ? `?api-version=${encodeURIComponent(v)}` : ''}`;
 }
 
 function headers() {
-  const key = env('OPENAI_API_KEY');
-  return env('OPENAI_AUTH_HEADER', 'authorization').toLowerCase() === 'api-key'
+  const key = env('API_KEY');
+  return env('AUTH_HEADER', 'authorization').toLowerCase() === 'api-key'
     ? { 'content-type': 'application/json', 'api-key': key }
     : { 'content-type': 'application/json', authorization: `Bearer ${key}` };
 }
@@ -58,6 +64,7 @@ const OPTIONAL = ['reasoning_effort', 'json_schema', 'max_completion_tokens'];
 const MENTIONS = { reasoning_effort: ['reasoning_effort', 'reasoning'], json_schema: ['json_schema', 'response_format', 'strict'], max_completion_tokens: ['max_completion_tokens'] };
 
 export async function call({ effort = 'medium', system, prompt, schema }) {
+  const unsupported = unsupportedFor();
   const build = () => {
     const b = { model: model(), messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] };
     if (!unsupported.has('reasoning_effort')) b.reasoning_effort = EFFORT[effort] || 'medium';
@@ -101,4 +108,4 @@ export async function call({ effort = 'medium', system, prompt, schema }) {
   return { output, text: content, res };
 }
 
-export const droppedParams = () => [...unsupported];
+export const droppedParams = () => [...unsupportedFor()];
