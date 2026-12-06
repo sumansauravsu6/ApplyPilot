@@ -123,19 +123,55 @@ export function tick() {
 // ---------- Search now ----------
 // The person's "Search now": one search at a time, its progress shown as it goes, and every job shown the moment it
 // is judged (each is tagged with the search's id). Only jobs never seen before are judged.
-const search = { running: false, id: null, startedAt: null, progress: null, lines: [], stop: false };
+const search = { running: false, id: null, startedAt: null, progress: null, lines: [], stop: false, judge: true, countries: 1, finished: null };
 const lastSearch = () => db.settings.get('last-search') || null;
+
+// How long a search takes: learnt from this person's finished searches that found something (time per country, kept
+// apart for "ApplyPilot judges" and "your AI judges", which skips the slow part). Until there is one, a first guess
+// from a typical full search (about 15 minutes for a few countries, judging included).
+const TIMES = 'search-times';
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+export function searchEstimate({ judge = true, countries = 1 } = {}) {
+  const past = (db.settings.get(TIMES)?.runs || []).filter((r) => r.countries > 0);
+  const same = past.filter((r) => r.judge === judge);
+  const perCountry = median((same.length ? same : past).map((r) => r.seconds / r.countries));
+  const basis = perCountry ? `your last ${(same.length ? same : past).length} search${(same.length ? same : past).length > 1 ? 'es' : ''}` : 'a typical first search';
+  const raw = (perCountry || (judge ? 300 : 180)) * Math.max(1, countries);
+  return { expectedSeconds: Math.round(Math.min(45 * 60, Math.max(120, raw))), basis };
+}
+function remember(record, { judge, countries }) {
+  const seconds = (Date.parse(record.endedAt) - Date.parse(record.startedAt)) / 1000;
+  if (record.status !== 'done' || !(record.found > 0) || !(seconds > 0)) return;
+  const runs = [...(db.settings.get(TIMES)?.runs || []), { seconds: Math.round(seconds), countries, judge, at: record.endedAt }].slice(-10);
+  db.settings.put({ id: TIMES, runs });
+}
+/** While a search runs: about how long it takes in all and how long is left (never "0" while it still runs). */
+function eta() {
+  if (!search.running) return null;
+  const { expectedSeconds, basis } = searchEstimate({ judge: search.judge, countries: search.countries });
+  const elapsed = (Date.now() - Date.parse(search.startedAt)) / 1000;
+  const left = expectedSeconds - elapsed;
+  return { expectedSeconds, elapsedSeconds: Math.round(elapsed), remainingSeconds: Math.round(left > 60 ? left : Math.max(60, expectedSeconds * 0.2)), overdue: left <= 60, basis };
+}
+/** Resolves when the running search ends (or at once if none runs), or after `maxMs`. True when it ended. */
+export function waitForSearch(maxMs) {
+  if (!search.running) return Promise.resolve(true);
+  let timer;
+  return Promise.race([search.finished.then(() => true), new Promise((r) => { timer = setTimeout(() => r(false), maxMs); })]).finally(() => clearTimeout(timer));
+}
 export function searchStatus() {
-  const { stop, ...s } = search;
+  const { stop, finished, ...s } = search;
   const last = lastSearch();
   // Cut off by a restart of ApplyPilot: the jobs judged until then stay listed.
-  return { ...s, stopping: stop, last: last && last.status === 'running' && !search.running ? { ...last, status: 'interrupted' } : last };
+  return { ...s, stopping: stop, eta: eta(), last: last && last.status === 'running' && !search.running ? { ...last, status: 'interrupted' } : last };
 }
 export function stopSearch() { if (search.running) { search.stop = true; activity.note('Stopping the search after this step.'); } return searchStatus(); }
 export function searchNow({ judge = true } = {}) {
   if (search.running) return searchStatus();
   const id = `s_${Date.now().toString(36)}`;
-  Object.assign(search, { running: true, id, startedAt: new Date().toISOString(), progress: 'Starting the search', lines: [], stop: false });
+  let ended;
+  const countries = db.profiles.get('me')?.preferences?.countries?.length || 1;
+  Object.assign(search, { running: true, id, startedAt: new Date().toISOString(), progress: 'Starting the search', lines: [], stop: false, judge, countries, finished: new Promise((r) => { ended = r; }) });
   const progress = (t) => {
     search.progress = t; search.lines.push({ at: new Date().toISOString(), text: t }); if (search.lines.length > 60) search.lines.shift();
     activity.note(t);
@@ -158,7 +194,9 @@ export function searchNow({ judge = true } = {}) {
       record.endedAt = new Date().toISOString();
       db.settings.put({ ...record, id: 'last-search' });
       audit('search_now', record);
+      remember(record, { judge, countries });
       search.running = false; search.stop = false; search.progress = null;
+      ended();
       if (!activity.current()) activity.phase(null);
     }
   })();

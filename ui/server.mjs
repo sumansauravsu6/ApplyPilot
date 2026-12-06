@@ -26,6 +26,7 @@ import { draftOnboarding, JOB_TYPES, QUESTIONS, REMOTE, ROLE_TYPES, defaultFitRu
 import { resumeForForms, RESUME_TYPES } from '../src/candidate/resume.mjs';
 import * as autopilot from '../src/candidate/autopilot.mjs';
 import * as gmail from '../src/gmail.mjs';
+import * as webmail from '../src/webmail.mjs';
 import { addPortal, catalog, listSources, removePortal, saveSourceKeys, saveSourceSettings, searchPlan, sourceSettings } from '../src/discovery.mjs';
 import { register, registerStatus } from '../src/sponsors.mjs';
 import { setWatching, watching } from '../src/browser.mjs';
@@ -246,7 +247,7 @@ const routes = {
       autopilot: (({ log, ...a }) => a)(autopilot.status()),
       todo: todo(),
       stats: stats(),
-      gmail: gmail.status(),
+      gmail: webmail.mailStatus(),
       pending: mineOnly([...pending.values()]).map(({ resolve, ...p }) => p),
       feed: mineOrIdle() ? activity.snapshot().feed.slice(-8) : [],
     };
@@ -275,7 +276,7 @@ const routes = {
     queue: autopilot.queueStatus(),
     browserWatch: watching(),
     activity: { ...activity.snapshot(), continuing: continuing.filter((c) => c.ctx?.userId === me()).map(({ id }) => { const a = db.applications.get(id); return { id, company: a?.company, title: a?.title }; }) },
-    gmail: gmail.status(),
+    gmail: webmail.mailStatus(),
     needsYou: needsYou(),
     todo: todo(),
     actions: db.emails.list((e) => e.actionNeeded && !e.done).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(({ body, ...e }) => e),
@@ -436,10 +437,19 @@ const routes = {
   'POST /api/sources/settings': (b) => saveSourceSettings(Object.fromEntries(Object.entries(b).filter(([k]) => ['companiesPerRun', 'perPortal', 'browserPerPortal', 'portalsPerRun'].includes(k)).map(([k, v]) => [k, Math.max(1, Math.min(500, Number(v) || 1))]))),
 
   // gmail (read-only)
-  'GET /api/gmail': () => ({ ...gmail.status(), redirectUri: REDIRECT }),
+  'GET /api/gmail': () => ({ ...webmail.mailStatus(), redirectUri: REDIRECT }),
+  // Gmail read in ApplyPilot's own browser, with the person's permission (asked once). That browser has one Gmail
+  // signed in, so only the first account on this computer can use it; others connect through Google instead.
+  'POST /api/gmail/browser': (b) => {
+    const u = accounts.getUser(me());
+    if (b.allow && u && !u.owner) throw new Error('ApplyPilot\'s browser reads the Gmail of the first account on this computer; connect your own Gmail through Google instead');
+    const st = webmail.setAllowed(b.allow === true);
+    if (st.allowed && !gmail.status().connected && !machineBusy()) startTask('Checking Gmail', () => webmail.checkMail());
+    return webmail.mailStatus();
+  },
   'POST /api/gmail/client': (b) => { if (gmail.googleReady() && !accounts.getUser(me())?.owner) throw new Error('only the first account on this computer can change the Google app client'); return gmail.saveClient(b); },
   'POST /api/gmail/auth': () => ({ url: gmail.authUrl(REDIRECT) }),
-  'POST /api/gmail/sync': () => startTask('Checking Gmail', () => gmail.sync()),
+  'POST /api/gmail/sync': () => { if (webmail.via() === 'browser' && !mineOrIdle()) throw new Error('ApplyPilot\'s browser is busy for another account; try again in a few minutes'); return startTask('Checking Gmail', () => webmail.checkMail()); },
   'POST /api/gmail/disconnect': () => gmail.disconnect(),
   'GET /api/emails': () => db.emails.list().map(({ body, ...e }) => ({ ...e, app: e.appId ? appRow(db.applications.get(e.appId) || {}) : null })).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 300),
   'POST /api/emails/:id/track': (_, id) => appRow(gmail.trackFromEmail(id)),
@@ -585,15 +595,21 @@ async function serve(req, res, url) {
 // Every account in turn: its autonomous round when due (one account at a time on the shared browser), and its
 // Gmail check every two hours. Before any account exists, the existing data folder is used as it was.
 const gmailTry = new Map();
+let mailBusy = false;
 function schedule() {
   const users = accounts.listUsers();
   const each = users.length ? users.map((u) => ctxOf(u.id)) : [{ userId: null, home: config().home }];
   for (const ctx of each) {
     account.run(ctx, () => {
       if (!machineBusy()) { autopilot.tick(); if (autopilot.isRunning()) workOwner = ctx.userId; }
-      const g = gmail.status();
+      const g = webmail.mailStatus();
       const last = Math.max(gmailTry.get(ctx.userId) || 0, Date.parse(g.lastSyncAt || 0) || 0);
-      if (g.connected && !autopilot.isRunning() && Date.now() - last > 2 * 3600e3) { gmailTry.set(ctx.userId, Date.now()); gmail.sync().catch(() => {}); }
+      if (!g.via || autopilot.isRunning() || Date.now() - last < 2 * 3600e3) return;
+      // The browser way uses the shared browser: only when it is free, and never two checks at once.
+      if (g.via === 'browser' && (machineBusy() || mailBusy)) return;
+      gmailTry.set(ctx.userId, Date.now());
+      mailBusy = g.via === 'browser';
+      webmail.checkMail().catch(() => {}).finally(() => { mailBusy = false; });
     });
   }
 }

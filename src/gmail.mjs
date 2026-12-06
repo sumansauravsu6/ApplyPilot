@@ -123,7 +123,7 @@ async function gmail(path, query = {}) {
 }
 
 // ---------- reading job mail ----------
-const SEARCH = (days) => `newer_than:${days}d -category:promotions -category:social -in:sent {subject:(application OR applied OR applying OR interview OR assessment OR offer OR candidacy OR "next steps" OR "thank you for your interest") from:(greenhouse.io OR lever.co OR ashbyhq.com OR myworkday.com OR workday.com OR smartrecruiters.com OR icims.com OR workablemail.com OR naukri.com OR linkedin.com OR indeed.com OR instahyre.com OR hirist.tech OR cutshort.io OR wellfound.com OR foundit.in OR teamtailor.com OR recruitee.com)}`;
+export const SEARCH = (days) => `newer_than:${days}d -category:promotions -category:social -in:sent {subject:(application OR applied OR applying OR interview OR assessment OR offer OR candidacy OR "next steps" OR "thank you for your interest") from:(greenhouse.io OR lever.co OR ashbyhq.com OR myworkday.com OR workday.com OR smartrecruiters.com OR icims.com OR workablemail.com OR naukri.com OR linkedin.com OR indeed.com OR instahyre.com OR hirist.tech OR cutshort.io OR wellfound.com OR foundit.in OR teamtailor.com OR recruitee.com)}`;
 
 const decode = (s) => Buffer.from(String(s || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
 const stripHtml = (h) => h.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -184,6 +184,18 @@ export async function sync({ days = 30, max = 60 } = {}) {
     const m = await gmail(`messages/${id}`, { format: 'full' });
     fresh.push({ id, threadId: m.threadId, from: header(m, 'from'), subject: header(m, 'subject'), date: new Date(Number(m.internalDate)).toISOString(), snippet: m.snippet, body: bodyOf(m.payload).slice(0, 2500) });
   }
+  const updated = await classifyAndApply(fresh);
+  const lastResult = { fetched: fresh.length, updated };
+  db.settings.put({ id: 'gmail', lastSyncAt: new Date().toISOString(), lastResult });
+  audit('gmail_sync', lastResult);
+  return lastResult;
+}
+
+/**
+ * Sorts new job mail ({ id, from, subject, date, snippet, body }) with the model, keeps it, and moves the matching
+ * applications forward. Returns how many applications changed. Shared by the Gmail API and the browser check.
+ */
+export async function classifyAndApply(fresh) {
   let updated = 0;
   for (let i = 0; i < fresh.length; i += 8) {
     const batch = fresh.slice(i, i + 8);
@@ -200,10 +212,7 @@ export async function sync({ days = 30, max = 60 } = {}) {
       if (applyEmail(rec)) updated++;
     }
   }
-  const lastResult = { fetched: fresh.length, updated };
-  db.settings.put({ id: 'gmail', lastSyncAt: new Date().toISOString(), lastResult });
-  audit('gmail_sync', lastResult);
-  return lastResult;
+  return updated;
 }
 
 /** An application made outside ApplyPilot, seen in email: add it to the tracker. */
@@ -242,8 +251,7 @@ function rawHtml(payload) {
 }
 export async function latestLink({ from = '', minutes = 30 } = {}) {
   if (!status().connected) return { status: 'gmail_not_connected' };
-  const q = `newer_than:1d ${from ? `from:${from.replace(/[^\w.@-]/g, '')} ` : ''}(verify OR verification OR confirm OR activate OR activation OR password OR "sign in" OR "log in" OR register OR account)`;
-  const list = await gmail('messages', { q, maxResults: '5' });
+  const list = await gmail('messages', { q: LINK_QUERY(from), maxResults: '5' });
   for (const { id } of list.messages || []) {
     const m = await gmail(`messages/${id}`, { format: 'full' });
     if (Date.now() - Number(m.internalDate) > minutes * 60e3) continue;
@@ -253,16 +261,22 @@ export async function latestLink({ from = '', minutes = 30 } = {}) {
   return { status: 'not_found' };
 }
 
+/** The verification code in an email's subject and text: next to "code" / "OTP" / "PIN" first, else a lone 6 digits. */
+export function pickCode(text) {
+  const t = String(text || '').replace(/\s+/g, ' ');
+  const near = [...t.matchAll(/(?:code|otp|passcode|pin)(?:\s+is)?[\s:]*\b([A-Z0-9-]{4,9})\b/gi)].map((x) => x[1]).find((c) => /\d/.test(c));
+  return near || t.match(/\b(\d{6})\b/)?.[1] || null;
+}
+export const CODE_QUERY = (from) => `newer_than:1d ${from ? `from:${String(from).replace(/[^\w.@-]/g, '')} ` : ''}(code OR verification OR verify OR OTP OR "one-time" OR passcode)`;
+export const LINK_QUERY = (from) => `newer_than:1d ${from ? `from:${String(from).replace(/[^\w.@-]/g, '')} ` : ''}(verify OR verification OR confirm OR activate OR activation OR password OR "sign in" OR "log in" OR register OR account)`;
+
 export async function latestCode({ from = '', minutes = 15 } = {}) {
   if (!status().connected) return { status: 'gmail_not_connected', hint: 'ask_human for the code' };
-  const q = `newer_than:1d ${from ? `from:${from.replace(/[^\w.@-]/g, '')} ` : ''}(code OR verification OR verify OR OTP OR "one-time" OR passcode)`;
-  const list = await gmail('messages', { q, maxResults: '5' });
+  const list = await gmail('messages', { q: CODE_QUERY(from), maxResults: '5' });
   for (const { id } of list.messages || []) {
     const m = await gmail(`messages/${id}`, { format: 'full' });
     if (Date.now() - Number(m.internalDate) > minutes * 60e3) continue;
-    const text = `${header(m, 'subject')} ${bodyOf(m.payload)}`.replace(/\s+/g, ' ');
-    const near = [...text.matchAll(/(?:code|otp|passcode|pin)(?:\s+is)?[\s:]*\b([A-Z0-9-]{4,9})\b/gi)].map((x) => x[1]).find((c) => /\d/.test(c));
-    const code = near || text.match(/\b(\d{6})\b/)?.[1];
+    const code = pickCode(`${header(m, 'subject')} ${bodyOf(m.payload)}`);
     if (code) { audit('gmail_code_read', { from: header(m, 'from') }); return { status: 'found', code, from: header(m, 'from'), subject: header(m, 'subject') }; }
   }
   return { status: 'not_found', hint: 'wait a few seconds and try once more, then ask_human' };

@@ -1,4 +1,4 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { homePath } from '../config.mjs';
@@ -25,7 +25,8 @@ export const siteOf = (url) => { try { return new URL(url).hostname.replace(/^ww
 export function strongPassword() {
   const pick = (s) => s[randomInt(s.length)];
   const chars = [pick('ABCDEFGHJKLMNPQRSTUVWXYZ'), pick('abcdefghijkmnopqrstuvwxyz'), pick('23456789'), pick('!@#$%*?'),
-    ...randomBytes(14).toString('base64').replace(/[^A-Za-z0-9]/g, '').replace(/[lIO0o1]/g, '').slice(0, 14)];
+    // Always 14 more (18 in all): no look-alike characters (l I O 0 o 1), so a person can read it off the screen.
+    ...Array.from({ length: 14 }, () => pick('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'))];
   for (let i = chars.length - 1; i > 0; i--) { const j = randomInt(i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
   return chars.join('');
 }

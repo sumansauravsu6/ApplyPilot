@@ -28,6 +28,7 @@ import { setStatus, STAGES } from '../candidate/outreach.mjs';
 import * as simple from '../candidate/simple.mjs';
 import * as autopilot from '../candidate/autopilot.mjs';
 import * as gmail from '../gmail.mjs';
+import * as webmail from '../webmail.mjs';
 import { readPosting, recordPosting } from '../candidate/fromurl.mjs';
 import { hash } from '../store.mjs';
 
@@ -166,14 +167,49 @@ tool('set_preferences', 'Change the countries, roles or visa need.', z.object({ 
 
 tool('save_answer', 'Remember an answer the candidate gave to a form question; it is used on every future form.', z.object({ question: S, answer: S }), async ({ question, answer }) => { rememberAnswer(question, answer); return 'saved'; });
 
-tool('find_jobs', 'Start a job search in the person\'s countries (job APIs, portals, company career sites). Runs in the background for several minutes; call search_status. New postings come back from jobs_to_judge for you to judge. Never returns a job seen or applied to before.', z.object({ judged_by: opt(z.enum(['you', 'applypilot'])).describe('"you" (default): you judge each job with jobs_to_judge/record_fit. "applypilot": its own AI connection judges.') }), async ({ judged_by = 'you' }) => {
+// A search takes minutes (often 10-20). The AI is told about how long up front and then waits in wait_for_results,
+// which returns the moment the search ends, instead of asking search_status over and over.
+const mins = (sec) => (sec < 90 ? 'about a minute' : `about ${Math.round(sec / 60)} minutes`);
+const waiting = () => db.applications.list((a) => a.status === 'to_judge').length;
+function searchSummary() {
+  const s = autopilot.searchStatus(); const l = s.last || {};
+  const toJudge = waiting(); const matches = simple.matches().length;
+  return {
+    done: !s.running, result: l.status, found: l.found, newMatchingYourFilters: l.afterFilter, judgedByApplyPilot: l.evaluated, toJudge, matches,
+    ...(l.error && { error: l.error }),
+    next: toJudge ? `jobs_to_judge, then record_fit for each (${toJudge} waiting)` : matches ? 'list_matches and ask the person which to apply to' : 'nothing new this time; tell the person, and suggest more roles or countries (set_preferences) or a later search',
+  };
+}
+tool('find_jobs', 'Start a job search in the person\'s countries (job APIs, portals, company career sites). It runs in the background and usually takes 10-20 minutes; the reply says about how long. Then call wait_for_results (it waits and returns as soon as the search is done) instead of checking search_status repeatedly. New postings come back from jobs_to_judge for you to judge. Never returns a job seen or applied to before.', z.object({ judged_by: opt(z.enum(['you', 'applypilot'])).describe('"you" (default): you judge each job with jobs_to_judge/record_fit. "applypilot": its own AI connection judges.') }), async ({ judged_by = 'you' }) => {
   if (!db.profiles.get('me')?.preferences?.countries?.length) throw new Error('set up first: save_profile with countries');
-  return autopilot.searchNow({ judge: judged_by === 'applypilot' });
+  const already = autopilot.searchStatus().running;
+  const s = autopilot.searchNow({ judge: judged_by === 'applypilot' });
+  const e = s.eta || {};
+  return {
+    started: !already, alreadyRunning: already, searchId: s.id,
+    expectedTotal: mins(e.expectedSeconds || 900), timeLeft: mins(e.remainingSeconds || 900), estimateFrom: e.basis,
+    tellThePerson: `Searching now; this takes ${mins(e.remainingSeconds || 900)}. I'll wait and look at the jobs as soon as the results are back.`,
+    next: 'call wait_for_results now (it waits for you, up to max_wait_seconds per call); do not poll search_status',
+  };
 });
-tool('search_status', 'Progress of the running search, and how many jobs wait to be judged. stop: true stops it (what was found so far is kept).', z.object({ stop: opt(z.boolean()) }), async ({ stop }) => {
+tool('wait_for_results', 'Wait for the running search to finish, then say what came back and what to do next. Returns as soon as the search ends, or after max_wait_seconds (default 240) with the time still left; then call it again. Use this instead of polling search_status. If your tool calls time out after a minute, pass max_wait_seconds 50.', z.object({ max_wait_seconds: opt(z.number().min(5).max(600)) }), async ({ max_wait_seconds = 240 }, ctx = {}) => {
+  const until = Date.now() + max_wait_seconds * 1000;
+  // Progress notifications every 15 s keep clients that reset their timeout on progress from giving up.
+  const beat = setInterval(() => { const st = autopilot.searchStatus(); if (st.running) ctx.progress?.(st.eta?.elapsedSeconds || 0, st.eta?.expectedSeconds, st.progress || 'searching'); }, 15e3);
+  try { await autopilot.waitForSearch(Math.max(0, until - Date.now())); } finally { clearInterval(beat); }
+  const st = autopilot.searchStatus();
+  if (!st.running) return searchSummary();
+  return {
+    done: false, now: st.progress, timeLeft: mins(st.eta?.remainingSeconds || 120), ...(st.eta?.overdue && { note: 'taking longer than usual' }),
+    toJudgeSoFar: waiting(),
+    next: `call wait_for_results again${waiting() ? ' (or judge the jobs already waiting with jobs_to_judge/record_fit meanwhile)' : ''}`,
+  };
+});
+tool('search_status', 'A quick look at the running search: what it is doing, about how long is left, and how many jobs wait to be judged. To wait for it, use wait_for_results instead of calling this repeatedly. stop: true stops it (what was found so far is kept).', z.object({ stop: opt(z.boolean()) }), async ({ stop }) => {
   if (stop) autopilot.stopSearch();
   const s = autopilot.searchStatus();
-  return { running: s.running, now: s.progress, recent: s.lines?.slice(-5).map((l) => l.text), last: s.last, toJudge: db.applications.list((a) => a.status === 'to_judge').length, matches: simple.matches().length };
+  if (!s.running) return { running: false, ...searchSummary() };
+  return { running: true, now: s.progress, recent: s.lines?.slice(-5).map((l) => l.text), timeLeft: mins(s.eta?.remainingSeconds || 120), checkBackInSeconds: Math.min(600, Math.max(60, s.eta?.remainingSeconds || 120)), toJudge: waiting(), matches: simple.matches().length, next: 'wait_for_results' };
 });
 
 tool('jobs_to_judge', 'Postings found but not judged yet, with the candidate profile to judge against. Judge each with record_fit: be strict about must-haves, seniority and location rules; never invent experience.', z.object({ limit: opt(z.number()) }), async ({ limit = 8 }) => {
@@ -263,8 +299,8 @@ tool('tracker', 'Every application from applying to offer: stage, days since app
 });
 tool('set_status', 'Move an application: applied, interviewing, offer, rejected, withdrawn.', z.object({ id: S, status: z.enum(STAGES), note: opt(S) }), async ({ id, status, note }) => { setStatus(id, status, { note: note || 'set from the AI tool' }); return 'updated'; });
 tool('check_gmail', 'Read new job emails (read-only) and move applications along: received, assessment, interview, rejection, offer.', null, async () => {
-  if (!gmail.status().connected) return 'Gmail is not connected. Use open_dashboard with page "settings" and press Connect Gmail (read-only).';
-  return gmail.sync();
+  if (!webmail.via()) return 'ApplyPilot may not read Gmail yet. Use open_dashboard with page "settings" and allow it to check Gmail (read-only).';
+  return webmail.checkMail();
 });
 tool('open_dashboard', 'Open the ApplyPilot web dashboard in the browser, already signed in (Jobs, Tracker, Settings, Gmail connect, autonomous mode).', z.object({ page: opt(z.enum(['jobs', 'tracker', 'settings'])) }), async ({ page = 'jobs' }) => {
   const how = await ensureDashboard();
@@ -276,7 +312,7 @@ tool('open_dashboard', 'Open the ApplyPilot web dashboard in the browser, alread
 const GUIDE = [
     'ApplyPilot turns you into the person\'s job-search assistant. Start with whoami; if not signed in, sign_in.',
     'Setup: read_resume, extract the profile yourself (copy facts exactly, never invent), ask which countries and roles, save_profile.',
-    'Daily loop: find_jobs → search_status until done → jobs_to_judge + record_fit (strict, evidence-based) → list_matches → ask the person which to apply to (or all strong matches if they said so) → for each: start_application, fill, submit, finish_application.',
+    'Daily loop: find_jobs (tell the person about how long it takes) → wait_for_results (it waits until the search is done; call it again if it says so, never poll search_status) → jobs_to_judge + record_fit (strict, evidence-based) → list_matches → ask the person which to apply to (or all strong matches if they said so) → for each: start_application, fill, submit, finish_application.',
     'A job link the person pastes: add_job_link, then start_application with its id.',
     'Forms: behave like a person. If a value does not stick, open the control with real_click, screenshot to see it, scroll the list or type to filter, click the option, confirm with screenshot/read_fields. Keep trying sensible ways; when truly stuck, finish with needs_user_input and say what is left.',
     'Never apply to the same job twice (start_application refuses it). Never invent experience, numbers or answers: ask the person, then save_answer.',
@@ -314,7 +350,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
     ...[...APPLY_TOOLS.values()].map((t) => ({ name: t.name, description: `${t.description} (on the application opened with start_application)`, inputSchema: portable(t.input_schema) })),
   ],
 }));
-server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+server.setRequestHandler(CallToolRequestSchema, async ({ params }, extra = {}) => {
   const { name, arguments: args = {} } = params;
   const text = (v) => ({ content: [{ type: 'text', text: typeof v === 'string' ? v : JSON.stringify(v, null, 1) }] });
   try {
@@ -323,7 +359,9 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const userId = signedIn();
     if ((!own || own.needsUser) && !userId) throw new Error('not signed in: call sign_in first');
     const run = async () => {
-      if (own) return own.run(own.schema.parse(args));
+      const token = params._meta?.progressToken;
+      const ctx = { progress: token == null || !extra.sendNotification ? null : (progress, total, message) => extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress, ...(total && { total }), ...(message && { message }) } }).catch(() => {}) };
+      if (own) return own.run(own.schema.parse(args), ctx);
       if (!current) throw new Error('no application open: call start_application first');
       const t = current.tools.get(name);
       return t.run(t.parse ? t.parse(args) : args);

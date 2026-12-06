@@ -332,6 +332,7 @@ async function poll() {
     drawApproval();
     const H = S.home;
     if ((!H.profile || !H.profile.onboarded || !H.setup.countries.length) && $('#setup').hidden && !S.skipSetup && !S.signedOut) openSetup(H.profile ? 1 : 0);
+    else if ($('#setup').hidden && H.profile?.onboarded && H.setup.countries.length) askMailPermission();
   } catch { /* server restarting */ } finally { polling = false; }
 }
 
@@ -537,9 +538,10 @@ function drawTrackerTop() {
   fill(box,
     h('div', { class: 'funnel' }, tile(f.applied, 'Applied'), tile(f.heard, `Heard back${f.responseRate != null ? ` · ${f.responseRate}%` : ''}`), tile(f.interviewing, 'Interviews'), tile(f.offers, 'Offers'), tile(f.rejected, 'Rejected'), tile(f.quiet + f.ghosted, 'No reply in 2+ weeks')),
     h('div', { class: 'card' }, h('div', { class: 'strip' },
-      g.connected ? [h('span', { class: 'tag ok' }, 'Gmail connected'), h('span', { class: 'small muted grow' }, `${g.email}. Replies move cards automatically: confirmations, assessments, interviews, rejections and offers.${g.lastSyncAt ? ` Checked ${ago(g.lastSyncAt)}.` : ''}`),
+      g.checking ? [h('span', { class: `tag ${g.via === 'browser' && g.browser.lastError ? 'warn' : 'ok'}` }, g.via === 'api' ? 'Gmail connected' : 'Checking Gmail'),
+        h('span', { class: 'small muted grow' }, g.via === 'browser' && g.browser.lastError ? g.browser.lastError : `${g.via === 'api' ? g.email : g.browser.mailbox || 'Your Gmail'}${g.via === 'browser' ? ', in ApplyPilot\'s browser' : ''}. Replies move cards automatically: confirmations, assessments, interviews, rejections and offers.${g.lastSyncAt ? ` Checked ${ago(g.lastSyncAt)}.` : ''}`),
         h('button', { class: 'btn ghost sm', onclick: (e) => runTask('/api/gmail/sync', {}, { button: e.target }).then((r) => { toast(`Checked: ${r.fetched} new email${r.fetched === 1 ? '' : 's'}, ${r.updated} update${r.updated === 1 ? '' : 's'}.`); VIEWS.tracker.load(); }) }, 'Check email now')]
-        : [h('span', { class: 'tag warn' }, 'Gmail not connected'), h('span', { class: 'small muted grow' }, 'Connect Gmail (read-only) and every reply updates this board for you: interview invites, rejections, offers. Without it, change a status from the card.'), h('button', { class: 'btn sm', onclick: openGmail }, 'Connect Gmail')]),
+        : [h('span', { class: 'tag warn' }, 'Gmail not checked'), h('span', { class: 'small muted grow' }, 'Let ApplyPilot read your job mail and every reply updates this board for you: interview invites, rejections, offers. Without it, change a status from the card.'), h('button', { class: 'btn sm', onclick: () => (canBrowseMail() ? askMailPermission({ force: true }) : openGmail()) }, 'Connect Gmail')]),
       S.due?.length ? h('div', { class: 'strip', style: 'margin-top:12px;padding-top:12px;border-top:1px solid var(--line2)' }, h('span', { class: 'tag info' }, `${S.due.length} follow-up${S.due.length > 1 ? 's' : ''} due`),
         h('span', { class: 'small muted grow' }, 'A short check-in after a week of silence and a thank-you after each interview measurably lift reply rates. Drafts only; you send them.'),
         h('button', { class: 'btn ghost sm', onclick: async (e) => { await post('/api/followups', {}, 'Drafts ready in each application.', e.target); S.due = undefined; drawTrackerTop(); } }, 'Draft them')) : null),
@@ -589,9 +591,7 @@ VIEWS.settings = async (root) => {
         h('div', {}, h('label', { class: 'f' }, 'Autonomous: search every (hours)'), h('input', { type: 'number', min: 1, max: 48, value: m.everyHours, style: 'width:140px', oninput: (e) => (m.everyHours = Number(e.target.value) || 6) }))),
       h('p', { class: 'small faint' }, 'A daily limit keeps your applications above the spam threshold some employers and portals use. 10–20 a day is typical.'),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: (e) => post('/api/mode', m, 'Saved.', e.target).catch((x) => { out2.className = 'msg err'; out2.textContent = x.message; }) }, 'Save')), out2),
-    h('div', { class: 'card' }, h('h2', {}, 'Gmail'), g.connected
-      ? [h('p', { class: 'lead' }, `Connected as ${g.email}. Checked every two hours${g.lastSyncAt ? `, last ${ago(g.lastSyncAt)}` : ''}. Read-only: it can never send, delete or change mail.`), h('button', { class: 'btn ghost', onclick: async (e) => { await post('/api/gmail/disconnect', {}, 'Disconnected.', e.target); go('settings'); } }, 'Disconnect')]
-      : [h('p', { class: 'lead' }, 'Connect it and replies update your tracker by themselves, and verification codes sites email you during an application are read for you.'), h('button', { class: 'btn', onclick: openGmail }, 'Connect Gmail')]),
+    gmailCard(g),
     h('div', { class: 'card' }, h('h2', {}, 'Resume'), h('p', { class: 'lead' }, `In use: ${H.profile?.resume || 'none'}. A new resume redrafts your roles and the answers forms ask.`), resumeDrop({ compact: true, onDone: () => { toast('Resume updated.'); go('settings'); } })),
     h('div', { class: 'card' }, h('h2', {}, 'AI connection'), h('p', { class: 'lead' }, 'What judges fit, tailors and fills forms. It uses what you already have; no API key needed.'), connectPanel()),
     advancedCard(),
@@ -710,6 +710,47 @@ async function showAuth() {
     me.anyUsers && local ? h('p', { class: 'small muted', style: 'text-align:center' }, mode === 'login' ? 'New here? ' : 'Have an account? ',
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); mode = mode === 'login' ? 'register' : 'login'; out.textContent = ''; draw(); } }, mode === 'login' ? 'Create an account' : 'Sign in')) : null));
   draw();
+}
+
+// ---------- Gmail: read in ApplyPilot's own browser (permission asked once), or through Google ----------
+// The browser has one Gmail signed in, so that way is for the first account on this computer.
+const canBrowseMail = () => !S.home?.me || S.home.me.owner;
+function gmailCard(g) {
+  const out = h('div', { class: 'msg' });
+  const set = (allow) => async (e) => { try { await post('/api/gmail/browser', { allow }, allow ? 'Allowed. Checking your Gmail now.' : 'ApplyPilot will not open your Gmail.', e.target); go('settings'); } catch (x) { out.className = 'msg err'; out.textContent = x.message; } };
+  const check = (e) => runTask('/api/gmail/sync', {}, { button: e.target, status: out }).then((r) => { toast(`Checked: ${r.fetched} new email${r.fetched === 1 ? '' : 's'}, ${r.updated} update${r.updated === 1 ? '' : 's'}.`); go('settings'); }).catch(() => {});
+  const b = g.browser || {};
+  let body;
+  if (g.connected) {
+    body = [h('p', { class: 'lead' }, `Connected through Google as ${g.email}. Checked every two hours${g.lastSyncAt ? `, last ${ago(g.lastSyncAt)}` : ''}, even with the browser closed. Read-only: it can never send, delete or change mail.`),
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: check }, 'Check now'), h('button', { class: 'btn quiet', onclick: async (e) => { await post('/api/gmail/disconnect', {}, 'Disconnected.', e.target); go('settings'); } }, 'Disconnect'))];
+  } else if (b.allowed && canBrowseMail()) {
+    body = [h('p', { class: 'lead' }, `ApplyPilot opens ${b.mailbox || 'your Gmail'} in its own browser every two hours${b.lastSyncAt ? ` (last ${ago(b.lastSyncAt)})` : ''} and reads the list of job emails, so replies update your tracker. During an application it opens the one email with a verification code or link. It never sends, deletes or changes mail, and the list check marks nothing as read.`),
+      b.lastError ? h('p', { class: 'msg err' }, b.lastError) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn ghost', onclick: check }, 'Check now'), h('button', { class: 'btn quiet', onclick: set(false) }, 'Stop checking Gmail'))];
+  } else {
+    body = [h('p', { class: 'lead' }, 'Let ApplyPilot read your job mail: replies update your tracker by themselves, and verification codes sites email you during an application are typed in for you.'),
+      canBrowseMail() ? h('div', { class: 'row' }, h('button', { class: 'btn', onclick: set(true) }, 'Allow ApplyPilot to check Gmail'), h('span', { class: 'small muted' }, 'in its own browser, where you are signed in to Gmail')) : null,
+      h('p', { class: 'small muted', style: 'margin-top:12px' }, canBrowseMail() ? 'Or ' : '', h('a', { href: '#', onclick: (e) => { e.preventDefault(); openGmail(); } }, canBrowseMail() ? 'connect through Google' : 'Connect Gmail through Google'), ' (works even with the browser closed; needs a one-time Google Cloud setup).')];
+  }
+  return h('div', { class: 'card' }, h('h2', {}, 'Gmail'), body, out);
+}
+// Asked once, after setup: may ApplyPilot open Gmail in its browser to read job mail?
+function askMailPermission({ force = false } = {}) {
+  const H = S.home; const root = $('#modal-root');
+  if (!H || (!force && (S.askedMail || H.gmail.checking || H.gmail.browser?.allowed !== null || !canBrowseMail()))) return;
+  if (root.dataset.key) return;
+  S.askedMail = true; root.dataset.key = 'mail';
+  const close = () => { fill(root); root.dataset.key = ''; };
+  const answer = (allow) => async (e) => { try { await post('/api/gmail/browser', { allow }, allow ? 'Thanks. Checking your Gmail now; replies will update your tracker.' : 'OK. You can allow it any time in Settings › Gmail.', e.target); close(); if (S.view === 'tracker' || S.view === 'settings') go(S.view); } catch (x) { toast(x.message); } };
+  fill(root, h('div', { class: 'modal' }, h('div', { class: 'card' },
+    h('h2', {}, 'May ApplyPilot check your Gmail?'),
+    h('p', { class: 'lead' }, 'It opens Gmail in its own browser window, where you are signed in, the way you would.'),
+    h('ul', { class: 'small', style: 'padding-left:18px;line-height:1.7' },
+      h('li', {}, 'Every two hours it reads the list of job emails (confirmations, assessments, interviews, rejections, offers) and updates each application\'s status.'),
+      h('li', {}, 'During an application, it opens the email with a verification code or link and enters it for you.'),
+      h('li', {}, 'It never sends, deletes, archives or changes mail. Nothing leaves this computer except to the AI you chose, to sort the emails.')),
+    h('div', { class: 'row', style: 'margin-top:16px' }, h('button', { class: 'btn', onclick: answer(true) }, 'Allow'), h('button', { class: 'btn quiet', onclick: answer(false) }, 'Not now')))));
 }
 
 function openGmail() {

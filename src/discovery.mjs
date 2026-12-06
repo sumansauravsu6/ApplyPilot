@@ -79,8 +79,10 @@ function fill(template, vars, mode = {}) {
 }
 
 // ---------- settings: which sources are on, plus keys for APIs that need one ----------
-// companiesPerRun / portalsPerRun: 0 = every company and every portal in the person's countries, each round.
-const DEFAULTS = { disabled: [], companiesPerRun: 0, perPortal: 50, browserPerPortal: 20, portalsPerRun: 0 };
+// companiesPerRun / portalsPerRun: how many company career sites and browser portals one search checks. Each search
+// goes on where the last one stopped, so every one is covered over a few searches while one search stays a few minutes
+// (checking all ~800 career sites for a country plus remote ones took over an hour). 0 = the default.
+const DEFAULTS = { disabled: [], companiesPerRun: 60, perPortal: 50, browserPerPortal: 20, portalsPerRun: 4 };
 // Keys for job APIs that need one (Adzuna, …), kept like other secrets: git-ignored, owner-only, loaded into env.
 const keysFile = () => sharedPath('source-keys.json');
 export function loadSourceKeys() { try { Object.assign(process.env, JSON.parse(readFileSync(keysFile(), 'utf8'))); } catch { /* none saved */ } }
@@ -97,7 +99,12 @@ export function saveSourceKeys(keys) {
 }
 loadSourceKeys();
 
-export const sourceSettings = () => ({ ...DEFAULTS, ...(db.settings.get('sources') || {}) });
+export function sourceSettings() {
+  const s = { ...DEFAULTS, ...(db.settings.get('sources') || {}) };
+  // A 0 saved earlier meant "all of them": now it means the default, so older settings get fast searches too.
+  for (const k of ['companiesPerRun', 'portalsPerRun']) if (!(Number(s[k]) > 0)) s[k] = DEFAULTS[k];
+  return s;
+}
 export const saveSourceSettings = (s) => db.settings.put({ id: 'sources', ...sourceSettings(), ...s });
 
 /** Every source with whether it is on and whether it can run (keys, browser). */
@@ -453,7 +460,9 @@ export async function collectAuto(prefs, { onProgress = () => {}, browser = true
   // Company career boards in the person's countries (or remote-friendly), rotating through the catalog run by run.
   const cat = catalog();
   if (!s.disabled.includes('company-boards')) {
-    const pool = cat.companies.filter((c) => cat.ats[c.ats] && (!codes.length || (c.countries || []).some((k) => codes.includes(k) || (k === 'REMOTE' && remoteOk))));
+    const inCountry = (c) => (c.countries || []).some((k) => codes.includes(k));
+    const pool = cat.companies.filter((c) => cat.ats[c.ats] && (!codes.length || inCountry(c) || (remoteOk && (c.countries || []).includes('REMOTE'))))
+      .sort((a, b) => Number(inCountry(b)) - Number(inCountry(a)));
     const custom = db.portals.list().filter((p) => p.kind === 'board');
     const cursor = (db.settings.get('discovery')?.cursor || 0) % Math.max(pool.length, 1);
     const per = s.companiesPerRun > 0 ? Math.min(s.companiesPerRun, pool.length) : pool.length;
@@ -462,7 +471,7 @@ export async function collectAuto(prefs, { onProgress = () => {}, browser = true
     for (let i = 0; i < batch.length; i += 10) { // ten boards at a time: each is a different site
       onProgress(`Checking company career sites (${Math.min(i + 10, batch.length)}/${batch.length})`);
       await Promise.all(batch.slice(i, i + 10).map(async (c) => {
-        try { add(`${c.ats}:${c.slug}`, await within(90e3, c.name, fromBoard(c, cat.ats[c.ats], { query: roles[0] || '', wanted: (t) => titleFits(t, prefs) }))); } catch (e) { errors.push(`${c.name} (${c.ats}): ${e.message}`); }
+        try { add(`${c.ats}:${c.slug}`, await within(30e3, c.name, fromBoard(c, cat.ats[c.ats], { query: roles[0] || '', wanted: (t) => titleFits(t, prefs) }))); } catch (e) { errors.push(`${c.name} (${c.ats}): ${e.message}`); }
       }));
     }
   }

@@ -765,7 +765,7 @@ VIEWS.sources = async (root) => {
   fill(root,
     plan ? h('div', { class: 'card' }, h('h2', {}, 'Your search, country by country'), h('p', { class: 'lead' }, 'From the countries in your profile. Each round autopilot opens these job sites one after another in a single AutoForms browser tab and searches them for your roles.'), planView(plan)) : null,
     h('div', { class: 'card' }, h('div', { class: 'ok-line' }, toggle({ on: boardsOn }, 'on', (on) => toggleSrc({ id: 'company-boards' }, on)),
-      h('div', { class: 'grow' }, h('b', {}, `Company career sites (${d.companies} companies)`), h('div', { class: 'small muted' }, `Applies on the company's own site, not a middleman. Each round checks ${d.settings.companiesPerRun > 0 ? `${d.settings.companiesPerRun} companies in your countries, rotating through the list` : 'every company in your countries'}. Systems: ${d.ats.join(', ') || '—'}.`)))),
+      h('div', { class: 'grow' }, h('b', {}, `Company career sites (${d.companies} companies)`), h('div', { class: 'small muted' }, `Applies on the company's own site, not a middleman. Each search checks ${d.settings.companiesPerRun} of them (your countries first) and the next search goes on where it stopped, so a search stays a few minutes. Systems: ${d.ats.join(', ') || '—'}.`)))),
     groups.map(([title, test, lead]) => { const list = d.sources.filter(test); return list.length || title.startsWith('Added') ? h('div', { class: 'card' }, h('h2', {}, title), h('p', { class: 'lead' }, lead), list.length ? list.map(row) : h('div', { class: 'muted small' }, 'None yet.')) : null; }),
     registersCard(),
     addPortalCard(d));

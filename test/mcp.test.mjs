@@ -88,3 +88,17 @@ test('nothing works before sign-in; sign-in, setup, judging and the apply-once r
 });
 
 test.after(() => client.close());
+
+test('searching: told about how long it takes, and wait_for_results waits instead of being polled', async () => {
+  const tools = (await client.listTools()).tools;
+  const wait = tools.find((t) => t.name === 'wait_for_results');
+  assert.ok(wait, 'wait_for_results is listed');
+  assert.match(tools.find((t) => t.name === 'find_jobs').description, /wait_for_results/);
+  await call('sign_in', { email: 'priya@example.com' });
+  // No search running: it returns at once with what to do next.
+  const r = await call('wait_for_results', { max_wait_seconds: 5 });
+  assert.equal(r.done, true);
+  assert.ok(r.next);
+  const s = await call('search_status');
+  assert.equal(s.running, false);
+});

@@ -12,7 +12,7 @@ import { answerBankText, knownAnswer } from './onboarding.mjs';
 import { resumeForForms } from './resume.mjs';
 import { appliedBefore } from './ledger.mjs';
 import { QuickFill, rulesFrom } from './quickfill.mjs';
-import { latestCode, latestLink } from '../gmail.mjs';
+import { latestCode, latestLink } from '../webmail.mjs';
 import { fillPasswords, googleSignIn } from './siteaccess.mjs';
 
 // ---------- Tailoring (truthful) ----------
@@ -144,7 +144,7 @@ export function applyTools(page, profile, app, outcome) {
         for (let i = 0; i < 5; i++) {
           if (i) await new Promise((r) => setTimeout(r, 12e3));
           const code = await latestCode({ from });
-          if (code.status === 'gmail_not_connected') return trim({ status: 'gmail_not_connected', hint: 'ask_human for the code, and say that connecting Gmail (Settings) lets ApplyPilot read these itself' });
+          if (code.status === 'gmail_not_connected') return trim(code);
           if (code.status === 'found') return trim(code);
           const link = await latestLink({ from });
           if (link.status === 'found') {

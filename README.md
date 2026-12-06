@@ -74,7 +74,7 @@ Open http://127.0.0.1:4317. The app only listens on your own computer.
 The app has three screens:
 
 - **Jobs**: pick your countries once, press **Find jobs**, and review the matches (strong ones are pre-ticked). Press **Start applying** to send them, or switch to **Autonomous** and ApplyPilot searches every few hours and applies by itself. One progress bar shows Search → Match → Apply. Questions only you can answer are asked once, under "Needs you", and remembered for every form. Found a job yourself? Open **Found a job yourself?**, paste one or more links, and ApplyPilot reads each posting, checks you never applied to it, judges it, and applies (or just adds it to your matches).
-- **Tracker**: every application from "applying" to an offer, with how far along it is, which ones have gone quiet (2+ weeks, a month), and follow-ups that are due. Connect Gmail and replies move the cards for you.
+- **Tracker**: every application from "applying" to an offer, with how far along it is, which ones have gone quiet (2+ weeks, a month), and follow-ups that are due. Let ApplyPilot check Gmail and replies move the cards for you. It asks once: with your OK it opens Gmail in its own browser (where you are signed in) every two hours and reads the list of job emails, without opening or marking anything read; during an application it opens the one email with a verification code or link. No Google Cloud setup. Connecting through Google (Settings › Gmail) is the other way, and also works with the browser closed.
 - **Settings**: countries and roles, how to apply, daily limit, Gmail, resume and AI connection. **Advanced** adds work style, cities, companies and title words to skip, dealbreakers, posting age, salary-only, pay floor, job types, a minimum fit score and per-company limit for autonomous mode, active hours, every answer forms ask, and a CSV export of your applications.
 
 **Accounts.** The first time, you create an account; it keeps everything already set up on this computer. Others can add their own accounts, each with a separate resume, jobs, applications and Gmail (under `.applypilot/users/<id>`). Once the first account has added a Google client (Settings › Gmail, one time), everyone gets **Continue with Google**, which signs in and connects Gmail read-only in one step. The browser that applies is shared: while it works for one account, another account's search or apply waits until it finishes.
@@ -113,7 +113,7 @@ The first start downloads ApplyPilot from npm (a few seconds); later starts are 
 
 ### Install from a download (to change the code)
 
-You also need [Git](https://git-scm.com/). In PowerShell (or any terminal):
+In PowerShell (or any terminal):
 
 ```powershell
 git clone https://github.com/sumansauravsu6/ApplyPilot.git
@@ -168,7 +168,7 @@ Say to your AI: **"Set me up with ApplyPilot and find me jobs."** Tools that lis
 
 1. **Sign in.** A browser tab opens: *Continue with Google*, or email and password. Your data stays on your computer in `~/.applypilot`.
 2. **Set up.** Give it your resume's path and the countries and roles you want. It saves your profile and standard form answers.
-3. **Search.** `find_jobs` searches in the background; your AI judges each new posting and shows you the matches. A job you have seen or applied to never comes back.
+3. **Search.** `find_jobs` searches in the background and says about how long it takes (learnt from your past searches; a few minutes for one country). Your AI then calls `wait_for_results`, which returns as soon as the search is done, instead of checking again and again. Each search checks 60 company career sites and 4 browser portals, your countries first, and the next search goes on where it stopped. Your AI judges each new posting and shows you the matches. A job you have seen or applied to never comes back.
 4. **Apply.** For each job you pick (or every strong match, if you say so), it opens the application in ApplyPilot's Chrome, quick-fills it from your answers, fills the rest like a person, and asks you anything only you know. Passwords, CAPTCHAs and phone codes are left to you in that window.
 5. **A job you found yourself.** Paste the link: "Apply to https://…". It reads the posting on its own site, checks you never applied to it, and applies.
 6. **Track.** "Show my tracker", "Mark Zalando as interviewing", "Check my Gmail". To connect Gmail (read-only), or to see everything at once, say **"Open my dashboard"**: it opens the web app already signed in.
@@ -177,7 +177,7 @@ Say to your AI: **"Set me up with ApplyPilot and find me jobs."** Tools that lis
 |---|---|
 | Account | `sign_in`, `whoami`, `sign_out`, `open_dashboard` |
 | Setup | `read_resume`, `save_profile`, `set_preferences`, `save_answer` |
-| Search and judging | `find_jobs`, `search_status`, `stop_search`, `jobs_to_judge`, `record_fit`, `list_matches`, `get_job`, `add_job_link`, `skip_job` |
+| Search and judging | `find_jobs`, `wait_for_results`, `search_status`, `stop_search`, `jobs_to_judge`, `record_fit`, `list_matches`, `get_job`, `add_job_link`, `skip_job` |
 | Applying | `start_application`, `quick_fill`, `read_fields`, `pick_option`, `choose_radio`, `type_into`, `fill_like_human`, `real_click`, `scroll`, `press_key`, `click`, `screenshot`, `read_page`, `open_url`, `list_file_inputs`, `upload_resume`, `email_code`, `submit`, `finish_application` |
 | Tracking | `tracker`, `set_status`, `check_gmail` |
 
@@ -409,6 +409,7 @@ src/portalsearch.mjs        reads a portal search in the browser like a person
 src/sources.mjs             ATS board APIs, title/location prefilter, posting flags
 src/sponsors.mjs            official visa sponsor registers and the sponsorship verdict
 src/gmail.mjs               Gmail read-only: OAuth, job-mail sync, verification codes
+src/webmail.mjs             Gmail read in ApplyPilot's browser, with permission (no Google Cloud)
 src/research.mjs            company brief, market pay
 src/candidate/profile.mjs   the master profile from the resume
 src/candidate/resume.mjs    resume parser (PDF, .docx, Markdown, text), contact rules, the kept PDF
