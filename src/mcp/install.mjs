@@ -11,9 +11,19 @@ import { fileURLToPath } from 'node:url';
 const NAME = 'applypilot';
 export const ENTRY = fileURLToPath(new URL('../../bin/applypilot-mcp.mjs', import.meta.url));
 
-/** The command each tool runs: this Node binary (absolute, so tools started from a dock or menu find it too). */
-export function serverCommand({ home } = {}) {
-  return { command: process.execPath, args: [ENTRY], ...(home && { env: { APPLYPILOT_HOME: home } }) };
+/** Where npx fetches ApplyPilot from when there is no download (switch to 'applypilot' once it is on npm). */
+export const PACKAGE = 'github:sumansauravsu6/ApplyPilot';
+
+/**
+ * The command each tool runs. From a download: this Node binary (absolute, so tools started from a dock or menu find
+ * it too) and its own entry file. Run through npx (`npx -y github:… setup`): npx again, since npx's cache folder can
+ * be cleared; through `cmd /c` on Windows, where some tools cannot start npx.cmd directly.
+ */
+export function serverCommand({ home, viaNpx = /[\\/]_npx[\\/]/.test(ENTRY), os = platform() } = {}) {
+  const env = home && { env: { APPLYPILOT_HOME: home } };
+  if (!viaNpx) return { command: process.execPath, args: [ENTRY], ...env };
+  const npx = ['npx', '-y', PACKAGE, 'mcp'];
+  return os === 'win32' ? { command: 'cmd', args: ['/c', ...npx], ...env } : { command: npx[0], args: npx.slice(1), ...env };
 }
 
 function appData(...p) {

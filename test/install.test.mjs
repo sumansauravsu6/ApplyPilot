@@ -41,3 +41,10 @@ test('writes each tool in its own format, keeps other servers, and is idempotent
   const again = install({ only: ['cursor', 'vscode', 'antigravity', 'codex'] }).rows;
   assert.ok(again.every((r) => r.status === 'already set up'), JSON.stringify(again));
 });
+
+test('run through npx, the tools are given npx again (cmd /c on Windows), not the npx cache path', async () => {
+  const { serverCommand, ENTRY, PACKAGE } = await import('../src/mcp/install.mjs');
+  assert.deepEqual(serverCommand({ viaNpx: false }), { command: process.execPath, args: [ENTRY] });
+  assert.deepEqual(serverCommand({ viaNpx: true, os: 'win32' }), { command: 'cmd', args: ['/c', 'npx', '-y', PACKAGE, 'mcp'] });
+  assert.deepEqual(serverCommand({ viaNpx: true, os: 'darwin', home: '/h' }), { command: 'npx', args: ['-y', PACKAGE, 'mcp'], env: { APPLYPILOT_HOME: '/h' } });
+});

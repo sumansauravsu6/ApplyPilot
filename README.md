@@ -87,9 +87,33 @@ Nothing is ever applied to twice: every job is checked against all past applicat
 
 ApplyPilot also runs as an **MCP server**, so the AI tool you already use becomes your job-search assistant. It works in any tool that supports MCP: Cursor, VS Code (GitHub Copilot), Google Antigravity, Windsurf, Claude Code, Claude Desktop, Kiro, Gemini CLI, OpenAI Codex, GitHub Copilot CLI, JetBrains AI Assistant, Zed, Cline and others. Your AI reads your resume, judges which jobs fit and fills the forms. ApplyPilot does the searching, keeps the never-apply-twice record, drives Chrome like a person (real clicks, key-by-key typing, opening and scrolling dropdowns), tracks every application and reads replies from Gmail. No API key is needed: your AI tool's own model does the thinking.
 
-### Install (once)
+### Quickest: nothing to download
 
-You need [Git](https://git-scm.com/), [Node.js 22 or newer](https://nodejs.org/) and Chrome. In PowerShell (or any terminal):
+You need [Node.js 22 or newer](https://nodejs.org/), [Git](https://git-scm.com/) and Chrome. Then click your tool:
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=applypilot&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImdpdGh1YjpzdW1hbnNhdXJhdnN1Ni9BcHBseVBpbG90IiwibWNwIl19)
+[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_ApplyPilot-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Asumansauravsu6%2FApplyPilot%22%2C%22mcp%22%5D%7D)
+[![Add to VS Code Insiders](https://img.shields.io/badge/VS_Code_Insiders-Add_ApplyPilot-24bfa5?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&quality=insiders&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Asumansauravsu6%2FApplyPilot%22%2C%22mcp%22%5D%7D)
+
+Or set up every AI tool on your computer at once (Cursor, VS Code, Antigravity, Windsurf, Claude, Kiro, Gemini CLI, Codex, Copilot CLI) with one command:
+
+```powershell
+npx -y github:sumansauravsu6/ApplyPilot setup
+```
+
+Or paste this into any tool's MCP settings (Antigravity, Windsurf, Claude Desktop, Kiro, JetBrains, Cline…):
+
+```json
+{ "mcpServers": { "applypilot": { "command": "npx", "args": ["-y", "github:sumansauravsu6/ApplyPilot", "mcp"] } } }
+```
+
+On Windows, if the tool says it cannot start `npx`, use `"command": "cmd", "args": ["/c", "npx", "-y", "github:sumansauravsu6/ApplyPilot", "mcp"]` (the setup command already does this). For Claude Code: `claude mcp add applypilot -s user -- npx -y github:sumansauravsu6/ApplyPilot mcp`.
+
+The first start downloads ApplyPilot (about a minute); after that it starts in seconds. Restart or reload your tool, then say: **"Set me up with ApplyPilot and find me jobs."**
+
+### Install from a download (to change the code)
+
+In PowerShell (or any terminal):
 
 ```powershell
 git clone https://github.com/sumansauravsu6/ApplyPilot.git
