@@ -1,7 +1,7 @@
 {
   "name": "applypilot",
   "version": "0.1.0",
-  "description": "Two-sided agentic hiring harness on top of AutoForms: a job-search copilot for candidates and an evidence-based screening agent for employers",
+  "description": "Your AI job-search assistant as an MCP server for Cursor, VS Code, Antigravity, Windsurf, Claude and more: finds jobs, applies like a person, never applies twice, tracks replies from Gmail.",
   "type": "module",
   "bin": {
     "applypilot": "bin/applypilot.mjs",
@@ -44,5 +44,25 @@
     "vendor",
     "data",
     "README.md"
-  ]
+  ],
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "job-search",
+    "job-application",
+    "autofill",
+    "cursor",
+    "vscode",
+    "antigravity",
+    "claude"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sumansauravsu6/ApplyPilot.git"
+  },
+  "homepage": "https://github.com/sumansauravsu6/ApplyPilot#readme",
+  "bugs": {
+    "url": "https://github.com/sumansauravsu6/ApplyPilot/issues"
+  }
 }

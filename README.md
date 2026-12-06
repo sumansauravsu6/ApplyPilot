@@ -89,31 +89,31 @@ ApplyPilot also runs as an **MCP server**, so the AI tool you already use become
 
 ### Quickest: nothing to download
 
-You need [Node.js 22 or newer](https://nodejs.org/), [Git](https://git-scm.com/) and Chrome. Then click your tool:
+You need [Node.js 22 or newer](https://nodejs.org/) and Chrome. Then click your tool:
 
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=applypilot&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImdpdGh1YjpzdW1hbnNhdXJhdnN1Ni9BcHBseVBpbG90IiwibWNwIl19)
-[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_ApplyPilot-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Asumansauravsu6%2FApplyPilot%22%2C%22mcp%22%5D%7D)
-[![Add to VS Code Insiders](https://img.shields.io/badge/VS_Code_Insiders-Add_ApplyPilot-24bfa5?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&quality=insiders&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22github%3Asumansauravsu6%2FApplyPilot%22%2C%22mcp%22%5D%7D)
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/install-mcp?name=applypilot&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImFwcGx5cGlsb3QiLCJtY3AiXX0%3D)
+[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_ApplyPilot-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22applypilot%22%2C%22mcp%22%5D%7D)
+[![Add to VS Code Insiders](https://img.shields.io/badge/VS_Code_Insiders-Add_ApplyPilot-24bfa5?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=applypilot&quality=insiders&config=%7B%22type%22%3A%22stdio%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22applypilot%22%2C%22mcp%22%5D%7D)
 
 Or set up every AI tool on your computer at once (Cursor, VS Code, Antigravity, Windsurf, Claude, Kiro, Gemini CLI, Codex, Copilot CLI) with one command:
 
 ```powershell
-npx -y github:sumansauravsu6/ApplyPilot setup
+npx -y applypilot setup
 ```
 
 Or paste this into any tool's MCP settings (Antigravity, Windsurf, Claude Desktop, Kiro, JetBrains, Cline…):
 
 ```json
-{ "mcpServers": { "applypilot": { "command": "npx", "args": ["-y", "github:sumansauravsu6/ApplyPilot", "mcp"] } } }
+{ "mcpServers": { "applypilot": { "command": "npx", "args": ["-y", "applypilot", "mcp"] } } }
 ```
 
-On Windows, if the tool says it cannot start `npx`, use `"command": "cmd", "args": ["/c", "npx", "-y", "github:sumansauravsu6/ApplyPilot", "mcp"]` (the setup command already does this). For Claude Code: `claude mcp add applypilot -s user -- npx -y github:sumansauravsu6/ApplyPilot mcp`.
+On Windows, if the tool says it cannot start `npx`, use `"command": "cmd", "args": ["/c", "npx", "-y", "applypilot", "mcp"]` (the setup command already does this). For Claude Code: `claude mcp add applypilot -s user -- npx -y applypilot mcp`.
 
-The first start downloads ApplyPilot (about a minute); after that it starts in seconds. Restart or reload your tool, then say: **"Set me up with ApplyPilot and find me jobs."**
+The first start downloads ApplyPilot from npm (a few seconds); later starts are instant. `npx -y applypilot@latest setup` updates it. Restart or reload your tool, then say: **"Set me up with ApplyPilot and find me jobs."**
 
 ### Install from a download (to change the code)
 
-In PowerShell (or any terminal):
+You also need [Git](https://git-scm.com/). In PowerShell (or any terminal):
 
 ```powershell
 git clone https://github.com/sumansauravsu6/ApplyPilot.git

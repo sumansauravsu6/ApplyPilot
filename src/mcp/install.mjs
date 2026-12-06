@@ -11,12 +11,12 @@ import { fileURLToPath } from 'node:url';
 const NAME = 'applypilot';
 export const ENTRY = fileURLToPath(new URL('../../bin/applypilot-mcp.mjs', import.meta.url));
 
-/** Where npx fetches ApplyPilot from when there is no download (switch to 'applypilot' once it is on npm). */
-export const PACKAGE = 'github:sumansauravsu6/ApplyPilot';
+/** The npm package npx runs when there is no download. */
+export const PACKAGE = 'applypilot';
 
 /**
  * The command each tool runs. From a download: this Node binary (absolute, so tools started from a dock or menu find
- * it too) and its own entry file. Run through npx (`npx -y github:… setup`): npx again, since npx's cache folder can
+ * it too) and its own entry file. Run through npx (`npx -y applypilot setup`): npx again, since npx's cache folder can
  * be cleared; through `cmd /c` on Windows, where some tools cannot start npx.cmd directly.
  */
 export function serverCommand({ home, viaNpx = /[\\/]_npx[\\/]/.test(ENTRY), os = platform() } = {}) {
