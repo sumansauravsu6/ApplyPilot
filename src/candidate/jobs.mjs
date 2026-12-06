@@ -66,8 +66,9 @@ export function decideVerdict(fit, score, c = config().candidate) {
 }
 
 /** Pull from sources, prefilter cheaply, evaluate the survivors, and queue the good ones. */
-export async function discover({ profileId = 'me', limit, batch, auto = false, browser = true, onProgress = () => {}, searchId = null } = {}) {
-  const useBatch = batch ?? config().matcher.batch;
+export async function discover({ profileId = 'me', limit, batch, auto = false, browser = true, onProgress = () => {}, searchId = null, judge = true } = {}) {
+  // judge=false: postings are kept as "to judge" for the person's own AI (over MCP) to score with recordFit().
+  const useBatch = judge && (batch ?? config().matcher.batch);
   const profile = getProfile(profileId);
   const prefs = profile.preferences;
   const maxAgeDays = config().candidate.flagPostingsOlderThanDays;
@@ -104,7 +105,7 @@ export async function discover({ profileId = 'me', limit, batch, auto = false, b
     const { fit, score, verdict } = evaluated;
     db.jobs.put(job); // stored only once evaluated, so failures are retried on the next run
     const app = db.applications.put({
-      id: `app_${job.id.slice(4)}`, jobId: job.id, profileId, company: job.company, title: job.title,
+      id: `app_${job.id.slice(4)}`, jobId: job.id, profileId, company: job.company, title: job.title, location: job.location, source: job.source,
       status: verdict === 'skip' ? 'skipped' : 'shortlisted', fit, score, verdict, route: evaluated.route,
       flags: [...(job.flags || []), ...(evaluated.ingestionFlags || [])], sponsor: job.sponsor || null, searchId, foundAt: new Date().toISOString(),
       history: [{ at: new Date().toISOString(), to: verdict === 'skip' ? 'skipped' : 'shortlisted', note: `fit ${score}` }],
@@ -114,7 +115,16 @@ export async function discover({ profileId = 'me', limit, batch, auto = false, b
   };
 
   let collecting = true; let judged = 0;
-  const judgeOne = async (job) => {
+  const keepForJudging = async (job) => {
+    judged++;
+    db.jobs.put(job);
+    results.push(db.applications.put({
+      id: `app_${job.id.slice(4)}`, jobId: job.id, profileId, company: job.company, title: job.title, location: job.location, source: job.source,
+      status: 'to_judge', fit: null, score: null, verdict: null, flags: job.flags || [], sponsor: job.sponsor || null, searchId, foundAt: new Date().toISOString(), history: [],
+    }));
+    onProgress(`Found ${judged}: ${job.company} · ${job.title}`);
+  };
+  const judgeOne = !judge ? keepForJudging : async (job) => {
     judged++;
     onProgress(`Judging fit ${judged}${collecting ? '' : `/${judged + Math.min(pending.length, budget - judged)}`}: ${job.company} · ${job.title}`);
     try {
@@ -187,7 +197,7 @@ export async function evaluateOne(job, profileId = 'me') {
   db.jobs.put(job);
   const { fit, score, verdict } = await evaluateJob(job, getProfile(profileId));
   const existing = db.applications.get(`app_${job.id.slice(4)}`);
-  const app = { id: `app_${job.id.slice(4)}`, jobId: job.id, profileId, company: job.company, title: job.title, fit, score, verdict, flags: job.flags || [], ...(existing && { history: existing.history }) };
+  const app = { id: `app_${job.id.slice(4)}`, jobId: job.id, profileId, company: job.company, title: job.title, location: job.location, source: job.source, fit, score, verdict, flags: job.flags || [], ...(existing && { history: existing.history }) };
   return transition('applications', app, verdict === 'skip' ? 'skipped' : 'shortlisted', `fit ${score}`);
 }
 

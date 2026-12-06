@@ -113,8 +113,13 @@ test('canApply blocks duplicates, daily volume and per-company volume', () => {
   const caps = { maxApplicationsPerDay: 15, maxApplicationsPerCompanyPer30Days: 3 };
   assert.match(canApply(Array.from({ length: 3 }, (_, i) => ({ jobId: `j${i}`, company: 'acme', appliedAt: today })), job, caps).reason, /Acme/);
   assert.match(canApply(Array.from({ length: 15 }, (_, i) => ({ jobId: `j${i}`, company: `c${i}`, appliedAt: today })), job, caps).reason, /daily/);
-  // No caps by default (0 = no limit): only duplicates are blocked.
-  assert.equal(canApply(Array.from({ length: 40 }, (_, i) => ({ jobId: `j${i}`, company: 'acme', appliedAt: today })), job).ok, true);
+  // Defaults are now a sane non-zero cap (not "no limit"): unlimited volume correlates with both platform
+  // bans and the worst competitor reviews (see docs/MARKET_RESEARCH.md), so the same-company cap kicks in
+  // with no explicit caps passed.
+  const sameCompany = Array.from({ length: 4 }, (_, i) => ({ jobId: `j${i}`, company: 'acme', appliedAt: today }));
+  assert.match(canApply(sameCompany, job).reason, /Acme/);
+  // 0 explicitly still means no limit, for anyone who wants the old unlimited behaviour back.
+  assert.equal(canApply(sameCompany, job, { maxApplicationsPerDay: 0, maxApplicationsPerCompanyPer30Days: 0 }).ok, true);
   assert.equal(canApply([], job).ok, true);
 });
 

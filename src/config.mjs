@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import './env.mjs'; // loads .env before anything reads process.env
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Every setting has a safe default. Override in ./applypilot.config.json (see config/applypilot.example.json).
 const DEFAULTS = {
@@ -12,8 +14,8 @@ const DEFAULTS = {
   home: '.applypilot', // where the store, outbox, audit log and reports live
 
   autoforms: {
-    // autoforms-cdp checkout; its cdp.mjs is imported as the browser engine.
-    path: process.env.AUTOFORMS_CDP_PATH || resolve('..', 'autoforms-cdp'),
+    // The AutoForms CDP engine (its cdp.mjs is imported): the copy shipped in vendor/, unless pointed elsewhere.
+    path: process.env.AUTOFORMS_CDP_PATH || fileURLToPath(new URL('../vendor/autoforms-cdp', import.meta.url)),
     browser: 'chrome',
   },
 
@@ -22,13 +24,15 @@ const DEFAULTS = {
   autoApprove: [],
 
   candidate: {
-    maxApplicationsPerDay: 0, // 0 = no limit (the person's own AutoForms workflow has none); set one to cap it
+    // Not 0 (no limit) by default - see autopilot.mjs's DEFAULTS for why. This is also what a manual, one-job
+    // "Apply" click is checked against (it doesn't pass its own limits), so it stays capped too, not just autopilot.
+    maxApplicationsPerDay: 15, // 0 = no limit; set 0 to remove the cap
     // Three tiers on the fit score (0-100), set against the 150 human-labelled pairs (eval/results/embeddings-30.md):
     //   strong (verdict "apply") >= 45: ~87% really fit;  stretch 25-44: ~half fit, shown with the gaps to address;
     //   below 25 "skip": ~3 in 4 are not a fit. Showing strong + stretch finds ~73% of real fits (was 59% at a single cut of 35).
     minFitToApply: 45, // "apply" = strong match: queued for applying (still behind the approval gate)
     stretchFit: 25, // "stretch": surfaced for you to decide; below this the job is skipped unless you force it
-    maxApplicationsPerCompanyPer30Days: 0, // 0 = no limit; e.g. 3 keeps it from reading as spam
+    maxApplicationsPerCompanyPer30Days: 3, // 0 = no limit; keeps it from reading as spam
     followupDays: [7, 21], // research: wait 5-7 business days, at most two follow-ups (~day 7-10 and ~day 21-28)
     flagPostingsOlderThanDays: 45, // likely stale or a ghost job
     maxEvaluatePerRun: 0, // LLM evaluations per discover run; 0 = every posting that passes the filters
@@ -78,4 +82,10 @@ export function config() {
   return cached;
 }
 
-export const homePath = (...p) => join(config().home, ...p);
+// Each signed-in person has their own data folder: requests (and the work they start) run inside account.run(),
+// so every read and write of the store lands in that person's folder. Outside a request (the CLI, tests) it is the
+// base home. Things that belong to the computer, not a person (model connection, visa registers, the Google app
+// client, job-source API keys, the account list) use sharedPath.
+export const account = new AsyncLocalStorage();
+export const homePath = (...p) => join(account.getStore()?.home || config().home, ...p);
+export const sharedPath = (...p) => join(config().home, ...p);

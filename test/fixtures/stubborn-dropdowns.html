@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Stubborn dropdowns (Oracle HCM-like)</title>
+<style>
+  body { font: 14px system-ui; padding: 20px; }
+  .train { display: flex; gap: 10px; list-style: none; padding: 0; } .train li { border: 1px solid #ccc; border-radius: 50%; width: 24px; text-align: center; }
+  .section { border: 1px solid #ddd; padding: 12px; margin: 10px 0; }
+  .dlg { border: 2px solid #446; padding: 16px; margin-top: 16px; }
+  .field { margin: 10px 0; position: relative; }
+  .pop { position: absolute; top: 30px; left: 0; background: #fff; border: 1px solid #999; margin: 0; padding: 0; list-style: none; width: 260px; max-height: 160px; overflow: auto; z-index: 5; }
+  .pop li { padding: 4px 8px; cursor: pointer; } .pop li:hover, .pop li.on { background: #def; }
+</style></head><body>
+<!-- A step indicator made of list items: never the options of a dropdown. -->
+<ul class="train"><li>1</li><li>2</li><li>3</li><li>4</li></ul>
+<!-- A field whose only label is a whole section of text that mentions Degree, Country and more. -->
+<div class="section">Personal information. First Name, Last Name, Degree, Country, Area of Study are asked on the next steps of this application for Experience and Education.
+  <div><input id="first" value="Suman"></div></div>
+
+<div class="dlg" role="dialog" aria-modal="true">
+  <h3>Education</h3>
+  <!-- Type-ahead that searches only on key presses (like Oracle JET / select2), with results loaded after a delay. -->
+  <div class="field"><label for="deg">Degree *</label>
+    <input id="deg" role="combobox" aria-required="true" aria-autocomplete="list" aria-controls="deg-list" autocomplete="off">
+    <ul id="deg-list" class="pop" role="listbox" hidden></ul></div>
+  <!-- A select-like box that opens on click and whose items carry only a class, no role. -->
+  <div class="field"><label id="cl">Country *</label>
+    <div id="ctry" tabindex="0" aria-labelledby="cl" aria-haspopup="listbox" class="oj-select" style="border:1px solid #999;width:260px;padding:4px;min-height:20px"></div>
+    <input id="ctry-val" type="hidden">
+    <ul id="ctry-list" class="pop" hidden></ul></div>
+</div>
+
+<div class="section">
+  <!-- A text box with a styled overlay on top: a click on it lands on the overlay, a click on the label focuses it. -->
+  <div class="field"><label for="city">Current city *</label>
+    <span style="position:relative;display:inline-block"><input id="city" required style="width:240px"><span id="cover" style="position:absolute;inset:0;background:rgba(255,255,255,.01)"></span></span></div>
+  <!-- A date box that throws away anything not typed as DD/MM/YYYY when it loses focus. -->
+  <div class="field"><label for="start">Available from (DD/MM/YYYY) *</label> <input id="start" required></div>
+  <!-- A real checkbox hidden behind a styled box, ticked by clicking its label. -->
+  <div class="field"><input type="checkbox" id="agree" required style="position:absolute;opacity:0;width:1px;height:1px"><label for="agree" style="padding-left:22px">I agree to the privacy notice *</label></div>
+</div>
+<script>
+document.getElementById('start').addEventListener('blur', (e) => { if (!/^\d{2}\/\d{2}\/\d{4}$/.test(e.target.value)) e.target.value = ''; });
+const DEGREES = ["Associate Degree", "Bachelor's Degree", "Master's Degree", "Doctorate", "High School Diploma"];
+const deg = document.getElementById('deg'); const dl = document.getElementById('deg-list');
+let timer;
+deg.addEventListener('input', () => { /* deliberately ignored: only real key presses search */ });
+deg.addEventListener('keyup', (e) => {
+  if (['ArrowDown', 'ArrowUp', 'Enter', 'Escape', 'Tab'].includes(e.key)) return;
+  clearTimeout(timer);
+  const q = deg.value.trim().toLowerCase();
+  timer = setTimeout(() => {
+    const hits = q ? DEGREES.filter((d) => d.toLowerCase().includes(q)) : [];
+    dl.replaceChildren(...hits.map((d) => { const li = document.createElement('li'); li.setAttribute('role', 'option'); li.textContent = d; li.onmousedown = (ev) => { ev.preventDefault(); deg.value = d; dl.hidden = true; }; return li; }));
+    dl.hidden = !hits.length;
+  }, 600);
+});
+const COUNTRIES = ['Australia', 'Canada', 'France', 'Germany', 'India', 'Ireland', 'Netherlands', 'Singapore', 'United Kingdom', 'United States'];
+const ctry = document.getElementById('ctry'); const cl = document.getElementById('ctry-list');
+ctry.addEventListener('click', () => {
+  cl.replaceChildren(...COUNTRIES.map((c) => { const li = document.createElement('li'); li.className = 'oj-listbox-result'; li.textContent = c; li.onclick = () => { ctry.textContent = c; document.getElementById('ctry-val').value = c; cl.hidden = true; }; return li; }));
+  cl.hidden = false;
+});
+</script></body></html>

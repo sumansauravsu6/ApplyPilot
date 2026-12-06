@@ -73,7 +73,7 @@ for(const e of all){if(!/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)&&e.getAttrib
  let group='';if(e.type==='radio'||e.type==='checkbox'){const f=e.closest('fieldset,[role=radiogroup],[role=group]');group=f?(txt(f.querySelector('legend'))||(f.getAttribute('aria-labelledby')&&txt(e.getRootNode().getElementById(f.getAttribute('aria-labelledby'))))||''):'';
   if(!group||/^(yes|no)$/i.test(group)){let p=e.parentElement;for(let k=0;k<7&&p;k++,p=p.parentElement){const s=txt(p);const n=p.querySelectorAll('input[type=radio],input[type=checkbox]').length;if(n>=1&&s.length>25){group=s.split(/ (?=YES|Yes|NO|No)\\b/)[0];break}}}}
  const own=e.type==='radio'||e.type==='checkbox'?txt(e.closest('label'))||(e.id&&txt(e.getRootNode().querySelector('label[for="'+CSS.escape(e.id)+'"]')))||e.value:'';
- out.push({i,tag:e.tagName,type:e.type||e.getAttribute('role'),name:e.name||'',label:lab(e),group:(group||'').slice(0,160),own:(own||'').slice(0,80),
+ out.push({i,tag:e.tagName,type:e.type||e.getAttribute('role'),name:e.name||'',label:lab(e),dlg:!!e.closest('dialog[open],[role=dialog],[aria-modal=true],.oj-dialog,[class*=modal]'),group:(group||'').slice(0,160),own:(own||'').slice(0,80),
   value:e.type==='checkbox'||e.type==='radio'?e.checked:(e.type==='file'?[...e.files].map(f=>f.name).join():(e.value||'').slice(0,80)),req,
   inputKind:{step:e.step||null,pattern:e.pattern||null,min:e.min||null,max:e.max||null,maxLength:e.maxLength>0?e.maxLength:null},
   opts:e.tagName==='SELECT'?[...e.options].map(o=>o.text.trim()).slice(0,60):null});i++}
@@ -91,7 +91,8 @@ function hpLocate({ label, option }) {
   const low = (s) => String(s).toLowerCase();
   const want = low(label).replace(/[*?:]+$/, '').trim();
   const shown = all.filter((e) => !/^(SCRIPT|STYLE|HTML|BODY|HEAD|OPTION|NOSCRIPT)$/.test(e.tagName) && vis(e));
-  const lab = shown.filter((e) => { const t = low(txt(e)); return t.includes(want) && t.length < want.length + 120; }).sort((a, b) => txt(a).length - txt(b).length)[0];
+  // Same text: the innermost element is the label (its container holds the control too, which must not hide it).
+  const lab = shown.filter((e) => { const t = low(txt(e)); return t.includes(want) && t.length < want.length + 120; }).sort((a, b) => txt(a).length - txt(b).length || (a.contains(b) ? 1 : b.contains(a) ? -1 : 0))[0];
   if (!lab) return { status: 'no_field' };
   const CTRL = 'select,textarea,input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=file]),[role=combobox],[role=listbox],[aria-haspopup],button,[role=button],[tabindex="0"],[class*=select],[class*=Select],[class*=dropdown],[class*=Dropdown]';
   const o = low(option).trim();
@@ -175,6 +176,97 @@ export function bestOption(want, list) {
   return best;
 }
 
+/**
+ * The field a person means by `label`: an exact label beats one that starts with it, which beats one that merely
+ * contains it, and short labels beat long ones (a label read from a whole page section contains every word on it:
+ * "Degree" once matched First Name that way, and "Bachelor" was typed there). Fields in an open dialog come first.
+ */
+export function findField(fields, label) {
+  const w = flat(label);
+  if (!w) return null;
+  const word = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+  const rank = (f) => {
+    const l = flat(f.label); const g = flat(f.group);
+    const r = l === w ? 0 : l.startsWith(w) ? 1 : word.test(l) ? 2 : l.includes(w) ? 3 : g.includes(w) ? 4 : 9;
+    return r < 9 && l.length > w.length + 60 ? r + 3 : r;
+  };
+  const hits = fields.map((f) => ({ f, r: rank(f) })).filter((x) => x.r < 9);
+  if (!hits.length) return null;
+  const inDialog = hits.some((x) => x.f.dlg);
+  return hits.filter((x) => !inDialog || x.f.dlg).sort((a, b) => a.r - b.r || a.f.label.length - b.f.label.length)[0].f;
+}
+
+// The list a dropdown or type-ahead opened: the one the control points at (aria-controls / aria-owns /
+// aria-activedescendant), else options that appeared since the click; never a step indicator, pagination or menu.
+function popupOptions(i) {
+  const all = []; const walk = (r) => { for (const x of r.querySelectorAll('*')) { all.push(x); if (x.shadowRoot) walk(x.shadowRoot); } }; walk(document);
+  const e = all.find((x) => x.dataset && x.dataset.af === String(i));
+  const vis = (x) => { const r = x.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const cs = getComputedStyle(x); return cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const txt = (x) => (x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim();
+  const junk = (x) => x.closest('nav,[role=navigation],[role=tablist],header,footer,[class*=pagination],[class*=Pagination],[class*=train],[class*=Train],[class*=stepper],[class*=Stepper],[class*=breadcrumb],[class*=progress]');
+  const isOpt = (x) => /option|menuitem/.test(x.getAttribute('role') || '') || /^(LI|SPL-SELECT-OPTION)$/.test(x.tagName) || /listbox-result(?!s)|select-option|dropdown-item|autocomplete-item|suggestion/i.test(String(x.className));
+  const leafy = (list) => list.filter((x) => !list.some((y) => y !== x && x.contains(y)));
+  const lists = [];
+  for (let n = e, k = 0; n && k < 4; n = n.parentElement, k++) {
+    for (const a of ['aria-controls', 'aria-owns']) {
+      for (const id of String((n.getAttribute && n.getAttribute(a)) || '').split(/\s+/).filter(Boolean)) {
+        const l = (n.getRootNode().getElementById && n.getRootNode().getElementById(id)) || document.getElementById(id);
+        if (l) lists.push(l);
+      }
+    }
+  }
+  const act = e && e.getAttribute('aria-activedescendant');
+  if (act) { const a = document.getElementById(act); const l = a && a.closest('[role=listbox],ul,ol'); if (l) lists.push(l); }
+  let opts = leafy(lists.flatMap((l) => [...l.querySelectorAll('*')].filter((x) => isOpt(x) && vis(x))));
+  const seen = window.__afSeen || new WeakSet();
+  if (!opts.length) opts = leafy(all.filter((x) => isOpt(x) && vis(x) && !seen.has(x) && !junk(x)));
+  if (!opts.length) opts = leafy(all.filter((x) => isOpt(x) && vis(x) && x.closest('[role=listbox],[class*=listbox],[class*=dropdown],[class*=menu-list],[class*=autocomplete]') && !junk(x)));
+  opts = opts.filter((x) => txt(x) && txt(x).length < 120 && !/^(no (results|matches)|loading|searching)/i.test(txt(x)));
+  window.__afOpts = opts;
+  return [...new Set(opts.map(txt))].slice(0, 60);
+}
+// Remembers what is on screen before a control is clicked, so the list that opens is told apart from the page.
+function markSeen(i) {
+  const all = []; const walk = (r) => { for (const x of r.querySelectorAll('*')) { all.push(x); if (x.shadowRoot) walk(x.shadowRoot); } }; walk(document);
+  window.__afSeen = new WeakSet(all.filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; }));
+  const e = all.find((x) => x.dataset && x.dataset.af === String(i));
+  window.__afCtrl = e || null;
+  window.__afBox = e ? (e.closest('[class*=field],[class*=Field],[class*=form-group]') || e.parentElement) : null;
+  return Boolean(e);
+}
+
+// Containers whose list items are never a dropdown's options (an Oracle step indicator once posed as one).
+const NOT_A_LIST = 'nav,[role=navigation],[role=tablist],header,footer,[class*=pagination],[class*=Pagination],[class*=train],[class*=Train],[class*=stepper],[class*=Stepper],[class*=breadcrumb],[class*=progress]';
+// A text box that really is a dropdown or type-ahead (it opens a list).
+function isListLike(i) {
+  const all = []; const walk = (r) => { for (const x of r.querySelectorAll('*')) { all.push(x); if (x.shadowRoot) walk(x.shadowRoot); } }; walk(document);
+  const e = all.find((x) => x.dataset && x.dataset.af === String(i));
+  if (!e) return false;
+  return Boolean(e.getAttribute('aria-haspopup') || e.getAttribute('aria-autocomplete') || e.getAttribute('aria-controls') || e.getAttribute('list') || e.readOnly && /select|dropdown|combo|picker/i.test(String(e.className) + String(e.parentElement && e.parentElement.className)));
+}
+// Where to click a field's label (or the styled box standing in for it).
+function labelAt(i) {
+  const all = []; const walk = (r) => { for (const x of r.querySelectorAll('*')) { all.push(x); if (x.shadowRoot) walk(x.shadowRoot); } }; walk(document);
+  const e = all.find((x) => x.dataset && x.dataset.af === String(i));
+  const l = e && ((e.id && e.getRootNode().querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label'));
+  if (!l) return null;
+  l.scrollIntoView({ block: 'center' });
+  const r = l.getBoundingClientRect();
+  return r.width > 0 ? [r.x + Math.min(r.width / 2, 30), r.y + r.height / 2] : null;
+}
+/** A date as the forms in the person's countries usually want it, the given form first. */
+export function dateForms(v) {
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/) || null;
+  const d = m ? { y: m[1], mo: m[2].padStart(2, '0'), da: m[3].padStart(2, '0') } : (() => { const t = Date.parse(s); if (Number.isNaN(t)) return null; const x = new Date(t); return { y: String(x.getFullYear()), mo: String(x.getMonth() + 1).padStart(2, '0'), da: String(x.getDate()).padStart(2, '0') }; })();
+  if (!d) return [s];
+  return [...new Set([s, `${d.da}/${d.mo}/${d.y}`, `${d.mo}/${d.da}/${d.y}`, `${d.y}-${d.mo}-${d.da}`, `${d.da}-${d.mo}-${d.y}`])];
+}
+
+const jitter = (a, b) => a + Math.floor(Math.random() * (b - a));
+const vkOf = (ch) => { const c = ch.toUpperCase(); return /^[A-Z0-9]$/.test(c) ? c.charCodeAt(0) : ch === ' ' ? 32 : 0; };
+const KEYS = { Enter: [13, '\r'], Tab: [9], Escape: [27], ArrowDown: [40], ArrowUp: [38], Backspace: [8] };
+
 export class QuickFill {
   constructor(page) { this.page = page; this.s = page.s; }
   eval(expr) { return this.page.e.evaluate(this.s, expr, { isolated: false }); }
@@ -199,10 +291,40 @@ export class QuickFill {
     await this.s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', modifiers: 2 });
     await this.s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
     await this.s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace' });
-    if (type === 'tel' || type === 'number') { for (const ch of String(text)) { await this.s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch }); await this.s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch }); await sleep(40); } }
-    else await this.s.send('Input.insertText', { text: String(text) });
+    await this.keys(text);
     await sleep(250);
   }
+
+  /**
+   * Types like a person: one key at a time (keydown, keypress, input, keyup) with small pauses. Type-aheads that
+   * search on key events (Oracle HCM, select2 and many ATS widgets) see nothing when text is pasted in one go, so
+   * no suggestions ever appear. Long text (a cover note) is pasted, as a person would.
+   */
+  async keys(text) {
+    const t = String(text);
+    if (t.length > 80) { await this.s.send('Input.insertText', { text: t }); return; }
+    for (const ch of t) {
+      const vk = vkOf(ch);
+      await this.s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch, ...(vk && { windowsVirtualKeyCode: vk }) });
+      await this.s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, ...(vk && { windowsVirtualKeyCode: vk }) });
+      await sleep(jitter(35, 110));
+    }
+  }
+  async key(name) {
+    const [vk, text] = KEYS[name] || [0];
+    await this.s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name, windowsVirtualKeyCode: vk, ...(text && { text }) });
+    await this.s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: vk });
+  }
+  /** The list the control at field i opened, waiting up to `ms` for one that loads from the server. */
+  async listFor(i, ms = 2500) {
+    const end = Date.now() + ms;
+    for (;;) {
+      const o = await this.eval(page(popupOptions, i)).catch(() => []);
+      if (o.length || Date.now() > end) return o;
+      await sleep(300);
+    }
+  }
+  async clickListed(text) { const at = await this.eval(page(hpOptionAt, text)); if (!at) return false; await this.click(at); await sleep(500); return true; }
 
   /** Clicks the visible listbox option whose text matches (exact, then prefix, then contains). Skips if already selected. */
   async pickOption(want) {
@@ -266,7 +388,13 @@ export class QuickFill {
           const v = f.type === 'number' && !f.inputKind?.step && /^\d+\.\d+$/.test(String(val)) ? String(Math.floor(Number(val))) : val;
           await this.typeInto(f.i, v, f.type);
           if (f.type === 'combobox' || (await this.eval(`!!document.querySelector('[role=listbox] [role=option]')`))) await this.pickOption(v);
-          const now = await this.read(f.i);
+          let now = await this.read(f.i);
+          // Did not take: do it by hand once, like a person (click, clear, type key by key, Tab; or open the list).
+          if (!String(now).length) {
+            const h = await this.fillLikeHuman(f.label || q, v).catch(() => null);
+            now = await this.read(f.i);
+            if (String(now).length && h) report.push(`HAND "${q}" (${h.how || (h.tried || []).at(-1) || 'by hand'})`);
+          }
           report.push(`${String(now).length ? 'OK  ' : 'MISS'} "${q}" = ${String(now).slice(0, 60)}`);
         }
       } catch (e) { report.push(`ERR  "${q}" ${String(e.message || e).slice(0, 80)}`); }
@@ -276,7 +404,43 @@ export class QuickFill {
 
   /** The options of the dropdown that is open now (custom dropdowns render them only while open). */
   visibleOptions() {
-    return this.eval(`(()=>{${DEEP}return [...new Set(all.filter(e=>(e.getAttribute&&/option/.test(e.getAttribute('role')||''))||/^(LI|SPL-SELECT-OPTION)$/.test(e.tagName)).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).map(e=>e.textContent.replace(/\\s+/g,' ').trim()).filter(t=>t&&t.length<90))].slice(0,40)})()`);
+    return this.eval(`(()=>{${DEEP}return [...new Set(all.filter(e=>(e.getAttribute&&/option/.test(e.getAttribute('role')||''))||/^(LI|SPL-SELECT-OPTION)$/.test(e.tagName)).filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0}).filter(e=>!e.closest(${JSON.stringify(NOT_A_LIST)})).map(e=>e.textContent.replace(/\\s+/g,' ').trim()).filter(t=>t&&t.length<90))].slice(0,40)})()`);
+  }
+
+  /**
+   * The person's way, for any field that did not take a value: scroll to it, click it with the mouse, clear it,
+   * type the answer key by key, press Tab so the site checks it, and read it back. A checkbox or radio that will not
+   * tick is clicked on its label; a dropdown goes through pickByLabel's open / type / ArrowDown routine; a date that
+   * is refused is typed again in the other common formats. Returns what was done, so the log says why it stopped.
+   */
+  async fillLikeHuman(label, value) {
+    const fields = await this.fields();
+    const f = findField(fields, label);
+    if (!f) { const h = await this.humanPick(label, String(value)); return { ...h, stillEmpty: await this.left() }; }
+    const steps = [];
+    const v = String(value);
+    if (f.tag === 'SELECT' || f.type === 'combobox' || f.type === 'select-one' || (await this.eval(page(isListLike, f.i)).catch(() => false))) {
+      const r = await this.pickByLabel(f.label, v); return { ...r, how: r.how || 'dropdown routine' };
+    }
+    if (f.type === 'checkbox' || f.type === 'radio') {
+      const want = !/^(no|false|0|off)$/i.test(v);
+      if (Boolean(await this.read(f.i)) !== want) { await this.click(await this.center(f.i)); await sleep(300); steps.push('clicked the box'); }
+      if (Boolean(await this.read(f.i)) !== want) { const at = await this.eval(page(labelAt, f.i)); if (at) { await this.click(at); await sleep(300); steps.push('clicked its label'); } }
+      return { status: Boolean(await this.read(f.i)) === want ? 'filled' : 'not_kept', field: f.label, tried: steps, stillEmpty: await this.left() };
+    }
+    const tries = f.type === 'date' || /date|dd\/|mm\/|yyyy/i.test(f.label) ? dateForms(v) : [v];
+    for (const t of tries) {
+      await this.eval(`(()=>{${byIndex(f.i)}e.scrollIntoView({block:'center'});return 1})()`); await sleep(jitter(150, 300));
+      await this.typeInto(f.i, t, f.type); steps.push(`clicked and typed "${t}"`);
+      await this.key('Tab'); await sleep(400);
+      const now = String(await this.read(f.i) ?? '');
+      if (now.trim()) return { status: 'filled', field: f.label, value: now.slice(0, 80), tried: steps, stillEmpty: await this.left() };
+      // Some boxes take keys only after a click on their label (a styled overlay sits on top of the input).
+      const at = await this.eval(page(labelAt, f.i)).catch(() => null);
+      if (at) { await this.click(at); await sleep(200); await this.keys(t); await this.key('Tab'); await sleep(400); steps.push('clicked the label and typed again'); }
+      if (String(await this.read(f.i) ?? '').trim()) return { status: 'filled', field: f.label, value: String(await this.read(f.i)).slice(0, 80), tried: steps, stillEmpty: await this.left() };
+    }
+    return { status: 'not_kept', field: f.label, tried: steps, stillEmpty: await this.left() };
   }
 
   /**
@@ -309,7 +473,7 @@ export class QuickFill {
     await sleep(400);
     let options = await this.eval(page(hpOptions));
     // A type-ahead shows nothing until you type.
-    if (!options.length) { await this.s.send('Input.insertText', { text: String(option) }); await sleep(900); options = await this.eval(page(hpOptions)); }
+    if (!options.length) { await this.keys(String(option).split(/[\s,(/-]+/)[0] || option); await sleep(1200); options = await this.eval(page(hpOptions)); }
     const pick = bestOption(option, options);
     if (!pick) { await this.escape(); return { status: 'no_match', question: loc.question, options, how: 'on-screen' }; }
     const at = await this.eval(page(hpOptionAt, pick));
@@ -344,10 +508,15 @@ export class QuickFill {
     return clean(opts);
   }
 
-  /** Human-style dropdown pick by the question's label: open, read its own list, click the option, verify. */
+  /**
+   * Human-style dropdown pick by the question's label, the way a person handles a stubborn list: click the field
+   * and look at the list that opens; if the option isn't there, type its first letters key by key and wait for the
+   * suggestions; if still nothing, press ArrowDown to open it. Then click the option (or walk to it with ArrowDown
+   * and press Enter when clicks don't take) and check the field shows it. `tried` says what was done, for the log.
+   */
   async pickByLabel(label, option) {
     const fields = await this.fields();
-    const f = fields.find((x) => x.label.toLowerCase().includes(label.toLowerCase())) || fields.find((x) => x.group.toLowerCase().includes(label.toLowerCase()));
+    const f = findField(fields, label);
     // No real field with that label: the question is drawn some other way, so work from the screen.
     if (!f) { const h = await this.humanPick(label, option); return { ...h, stillEmpty: await this.left() }; }
     if (f.tag === 'SELECT') {
@@ -355,19 +524,44 @@ export class QuickFill {
       const ok = want ? await this.setSelect(f.i, want) : false;
       return { status: ok ? 'picked' : 'no_match', value: await this.read(f.i), ...(!ok && { options: f.opts }), stillEmpty: await this.left() };
     }
-    await this.click(await this.center(f.i)); await sleep(500);
-    const shown = await this.visibleOptions().catch(() => []);
-    const near = bestOption(option, shown) || option;
-    let r = await this.pickOption(near);
-    if (r === 'no_match') { await this.typeInto(f.i, option, f.type); await sleep(600); const typed = await this.visibleOptions().catch(() => []); r = await this.pickOption(bestOption(option, typed) || option); }
-    if (r === 'no_match') {
-      await this.escape();
-      // The field the scan found may be a hidden stand-in; try the control on screen before giving up.
-      const h = await this.humanPick(label, option);
-      if (h.status === 'picked') return { ...h, stillEmpty: await this.left() };
-      return { status: 'no_match', value: await this.read(f.i), options: shown.length ? shown : h.options || [], stillEmpty: await this.left() };
+    const tried = [];
+    const done = async (how) => ({ status: 'picked', how, field: f.label, value: String(await this.read(f.i)).slice(0, 80), stillEmpty: await this.left() });
+    const shows = async (want) => {
+      const v = flat(await this.read(f.i));
+      return (Boolean(v) && v.includes(flat(want).split(' ')[0])) || Boolean(await this.eval(page(hpShows, want)).catch(() => false));
+    };
+    const choose = async (opts, how) => {
+      const pick = bestOption(option, opts);
+      if (!pick) return null;
+      if ((await this.clickListed(pick)) && (await shows(pick))) return done(how);
+      // Listed, but a click does not take: walk to it with the keyboard and press Enter.
+      const idx = opts.indexOf(pick);
+      await this.click(await this.center(f.i)); await sleep(300);
+      if (!(await this.listFor(f.i, 800)).length) await this.key('ArrowDown');
+      for (let k = 0; k <= idx; k++) { await this.key('ArrowDown'); await sleep(jitter(60, 140)); }
+      await this.key('Enter'); await sleep(500);
+      return (await shows(pick)) ? done(`${how}, chosen with the keyboard`) : null;
+    };
+    // 1. Open it with a real click and read its own list.
+    await this.eval(page(markSeen, f.i));
+    await this.click(await this.center(f.i)); await sleep(jitter(400, 700));
+    let opts = await this.listFor(f.i, 1200); tried.push(`clicked the field: ${opts.length} options`);
+    let r = await choose(opts, 'clicked the field and picked from its list'); if (r) return r;
+    // 2. Type the first letters key by key, then the whole answer, waiting for suggestions (often fetched).
+    for (const typed of [...new Set([String(option).split(/[\s,(/-]+/)[0], String(option)])].filter((x) => x && x.length >= 2)) {
+      await this.typeInto(f.i, typed, f.type);
+      opts = await this.listFor(f.i, 3000); tried.push(`typed "${typed}": ${opts.length} suggestions`);
+      r = await choose(opts, `typed "${typed}" and picked a suggestion`); if (r) return r;
     }
-    return { status: r, value: await this.read(f.i), stillEmpty: await this.left() };
+    // 3. Some lists open only from the keyboard.
+    await this.key('ArrowDown'); await sleep(700);
+    opts = await this.listFor(f.i, 1500); tried.push(`ArrowDown: ${opts.length} options`);
+    r = await choose(opts, 'opened it with ArrowDown'); if (r) return r;
+    await this.escape();
+    // 4. The field the scan found may be a hidden stand-in; try the control on screen before giving up.
+    const h = await this.humanPick(label, option);
+    if (h.status === 'picked') return { ...h, stillEmpty: await this.left() };
+    return { status: 'no_match', field: f.label, value: await this.read(f.i), options: opts.length ? opts : h.options || [], tried, stillEmpty: await this.left() };
   }
 
   /** Radio by question text: clicks the input itself (it overlays the styled circle), never toggles off. */
@@ -388,9 +582,9 @@ export class QuickFill {
   /** Types into the field whose label contains `label`, with real keystrokes. */
   async typeByLabel(label, text) {
     const fields = await this.fields();
-    const f = fields.find((x) => x.label.toLowerCase().includes(label.toLowerCase()));
+    const f = findField(fields, label);
     if (!f) return { status: 'no_field', labels: fields.map((x) => x.label).filter(Boolean).slice(0, 30) };
     await this.typeInto(f.i, text, f.type);
-    return { status: 'typed', value: String(await this.read(f.i)).slice(0, 200), stillEmpty: await this.left() };
+    return { status: 'typed', field: f.label, value: String(await this.read(f.i)).slice(0, 200), stillEmpty: await this.left() };
   }
 }

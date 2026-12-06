@@ -63,9 +63,14 @@ export async function call({ effort = 'medium', system, prompt, schema, files = 
   const ask = async (extra = '') => {
     const input = `${system}${schemaNote}\n\n---\n\n${prompt}${extra}`;
     try { return await run(args, input, timeoutMs); } catch (e) {
+      // Match on the error itself, not on whether we believe we sent --reasoning-effort: a model can reject
+      // reasoning effort for reasons the caller didn't predict (an alias that resolves to "auto" under the hood,
+      // a model swapped mid-session, etc.), and treating only the flag-present case as recoverable left this
+      // failing repeatedly, for every company in a run, instead of self-healing after the first hit.
+      if (!/reasoning effort/i.test(e.message)) throw e;
       const i = args.indexOf('--reasoning-effort');
-      if (i < 0 || !/reasoning effort/i.test(e.message)) throw e;
-      args.splice(i, 2); noEffort.add(model);
+      if (i >= 0) args.splice(i, 2);
+      noEffort.add(model);
       return run(args, input, timeoutMs);
     }
   };

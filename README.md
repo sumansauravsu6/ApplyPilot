@@ -6,6 +6,7 @@ It also has an employer side: blind, evidence-based screening against a skills r
 
 - [What it does](#what-it-does)
 - [Setup](#setup)
+- [Use it from your AI tool (MCP)](#use-it-from-your-ai-tool-mcp)
 - [Using the app, step by step](#using-the-app-step-by-step)
 - [Features in detail](#features-in-detail)
 - [Model connections](#model-connections)
@@ -30,6 +31,8 @@ The design comes from the market research in [docs/MARKET_RESEARCH.md](docs/MARK
 | **Live dashboard** | Shows what is happening this minute: which site is being searched, which job is being judged, which company it is applying to. Each job appears the moment it is judged. |
 | **Apply all** | One click applies to every match, one job at a time. Pause, Stop and Resume keep your place, even after ApplyPilot is closed. |
 | **Human-like form filling** | Fills forms from your saved answers, uploads your resume as a PDF, and handles styled dropdowns, Yes/No buttons and type-ahead boxes with real clicks and keystrokes. |
+| **Sign-ins done for you** | Uses **Sign in with Google** with the Google account in ApplyPilot's Chrome and steps through Google's account chooser and consent screens. Where a site needs its own account (Workday, Oracle, iCIMS, SuccessFactors…), it signs up with your email and a strong password it makes and keeps on this computer (`.applypilot/vault`, never sent to the AI). Email codes and verify / reset links are read from Gmail and opened for you. Only a phone code, a CAPTCHA or Google asking to confirm it is you comes to you. |
+| **Paste a link** | Found a job yourself? Paste its link (or several) and ApplyPilot reads the posting, checks you never applied, and applies. |
 | **Action needed** | A question only you can answer (or a password, code or CAPTCHA) becomes a card. The application waits, filled in, while the others go on. Once you answer, it continues in the same tab. For dropdown questions you pick from the same options the site offers. |
 | **Never applies twice** | A ledger of every job seen and applied to. A job counts as the same job when the company and role match, whichever site or link it came from. |
 | **Autopilot** | Runs a full search-judge-apply round every few hours while the app is open. |
@@ -55,13 +58,10 @@ npm ci
 
 ### 2. Browser automation (for searching portals and applying)
 
-To read job portals and fill application forms, ApplyPilot drives Chrome through **AutoForms CDP**. AutoForms is not included in this repository; get it separately. Then:
-1. Put the `autoforms-cdp` folder (with `cdp.mjs`) next to this checkout, or set `AUTOFORMS_CDP_PATH` in `.env` to its absolute path.
-2. Run `npm ci` inside the AutoForms folder.
+To read job portals and fill application forms, ApplyPilot drives Chrome through the **AutoForms CDP** engine, which is included in `vendor/autoforms-cdp` (MIT licence). Nothing else to install. To use another copy, set `AUTOFORMS_CDP_PATH` in `.env` to its folder.
 
 Chrome must be installed. ApplyPilot uses its own Chrome profile, so your normal browser is not touched. Sign in to sites there once and the logins stay.
 
-Without AutoForms you can still use the job APIs and company boards, judge jobs, use the CLI and run the tests.
 
 ### 3. Start the app
 
@@ -71,7 +71,95 @@ npm run ui
 
 Open http://127.0.0.1:4317. The app only listens on your own computer.
 
+The app has three screens:
+
+- **Jobs**: pick your countries once, press **Find jobs**, and review the matches (strong ones are pre-ticked). Press **Start applying** to send them, or switch to **Autonomous** and ApplyPilot searches every few hours and applies by itself. One progress bar shows Search → Match → Apply. Questions only you can answer are asked once, under "Needs you", and remembered for every form. Found a job yourself? Open **Found a job yourself?**, paste one or more links, and ApplyPilot reads each posting, checks you never applied to it, judges it, and applies (or just adds it to your matches).
+- **Tracker**: every application from "applying" to an offer, with how far along it is, which ones have gone quiet (2+ weeks, a month), and follow-ups that are due. Connect Gmail and replies move the cards for you.
+- **Settings**: countries and roles, how to apply, daily limit, Gmail, resume and AI connection. **Advanced** adds work style, cities, companies and title words to skip, dealbreakers, posting age, salary-only, pay floor, job types, a minimum fit score and per-company limit for autonomous mode, active hours, every answer forms ask, and a CSV export of your applications.
+
+**Accounts.** The first time, you create an account; it keeps everything already set up on this computer. Others can add their own accounts, each with a separate resume, jobs, applications and Gmail (under `.applypilot/users/<id>`). Once the first account has added a Google client (Settings › Gmail, one time), everyone gets **Continue with Google**, which signs in and connects Gmail read-only in one step. The browser that applies is shared: while it works for one account, another account's search or apply waits until it finishes.
+
+Nothing is ever applied to twice: every job is checked against all past applications by company, role and country, whichever portal or link it came from. Job sources, fit rules, saved answers and the audit log are under **Settings → Open advanced settings** (http://127.0.0.1:4317/advanced).
+
 `npm run ui` and `npm start` run Node with `--use-system-ca`, which trusts the certificates your computer trusts. On a company laptop whose network inspects HTTPS traffic, job APIs fail without it (`UNABLE_TO_GET_ISSUER_CERT_LOCALLY`).
+
+## Use it from your AI tool (MCP)
+
+ApplyPilot also runs as an **MCP server**, so the AI tool you already use becomes your job-search assistant. It works in any tool that supports MCP: Cursor, VS Code (GitHub Copilot), Google Antigravity, Windsurf, Claude Code, Claude Desktop, Kiro, Gemini CLI, OpenAI Codex, GitHub Copilot CLI, JetBrains AI Assistant, Zed, Cline and others. Your AI reads your resume, judges which jobs fit and fills the forms. ApplyPilot does the searching, keeps the never-apply-twice record, drives Chrome like a person (real clicks, key-by-key typing, opening and scrolling dropdowns), tracks every application and reads replies from Gmail. No API key is needed: your AI tool's own model does the thinking.
+
+### Install (once)
+
+You need [Git](https://git-scm.com/), [Node.js 22 or newer](https://nodejs.org/) and Chrome. In PowerShell (or any terminal):
+
+```powershell
+git clone https://github.com/sumansauravsu6/ApplyPilot.git
+```
+```powershell
+cd ApplyPilot
+```
+```powershell
+npm ci
+```
+```powershell
+npm run setup
+```
+
+`npm run setup` finds the AI tools on your computer and adds ApplyPilot to each one's MCP settings: Cursor, VS Code, VS Code Insiders, Google Antigravity, Windsurf, Claude Desktop, Claude Code, Kiro, Gemini CLI, OpenAI Codex and GitHub Copilot CLI. Other MCP servers in those files are kept, and the old file is saved next to it as `.bak`. It then prints a snippet to paste into any other tool. Restart your AI tool (or reload its MCP servers) afterwards.
+
+Options: `npm run setup -- --only cursor,vscode` sets up only those tools; `--dry-run` shows what it would change; `--home <folder>` keeps your data in that folder instead of `~/.applypilot`.
+
+### Adding it by hand
+
+Every tool runs the same command: Node with the full path to `bin/applypilot-mcp.mjs`. Replace the path with where you cloned ApplyPilot.
+
+| Tool | Where | Format |
+|---|---|---|
+| Cursor | `~/.cursor/mcp.json` | `mcpServers` |
+| VS Code, Visual Studio | *MCP: Open User Configuration*, or `.vscode/mcp.json` | `servers` (with `"type": "stdio"`) |
+| Google Antigravity | Agent panel › … › MCP Servers › Manage › View raw config (`~/.gemini/config/mcp_config.json`) | `mcpServers` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
+| Claude Desktop | Settings › Developer › Edit config | `mcpServers` |
+| Claude Code | `claude mcp add applypilot -s user -- node <path>\bin\applypilot-mcp.mjs` | command |
+| JetBrains AI Assistant, Cline, Kiro, Gemini CLI | their MCP settings | `mcpServers` |
+| Zed | `settings.json` | `context_servers` |
+| OpenAI Codex | `~/.codex/config.toml` | `[mcp_servers.applypilot]` |
+
+`mcpServers` format:
+
+```json
+{ "mcpServers": { "applypilot": { "command": "node", "args": ["C:\\path\\to\\ApplyPilot\\bin\\applypilot-mcp.mjs"] } } }
+```
+
+VS Code format:
+
+```json
+{ "servers": { "applypilot": { "type": "stdio", "command": "node", "args": ["C:\\path\\to\\ApplyPilot\\bin\\applypilot-mcp.mjs"] } } }
+```
+
+If your tool is started from a dock or start menu and cannot find `node`, use the full path to Node (`where node` on Windows, `which node` on macOS and Linux). `npm run setup` already does this.
+
+### Using it
+
+Say to your AI: **"Set me up with ApplyPilot and find me jobs."** Tools that list MCP prompts also offer a `job_search` prompt that starts the same thing. It goes like this:
+
+1. **Sign in.** A browser tab opens: *Continue with Google*, or email and password. Your data stays on your computer in `~/.applypilot`.
+2. **Set up.** Give it your resume's path and the countries and roles you want. It saves your profile and standard form answers.
+3. **Search.** `find_jobs` searches in the background; your AI judges each new posting and shows you the matches. A job you have seen or applied to never comes back.
+4. **Apply.** For each job you pick (or every strong match, if you say so), it opens the application in ApplyPilot's Chrome, quick-fills it from your answers, fills the rest like a person, and asks you anything only you know. Passwords, CAPTCHAs and phone codes are left to you in that window.
+5. **A job you found yourself.** Paste the link: "Apply to https://…". It reads the posting on its own site, checks you never applied to it, and applies.
+6. **Track.** "Show my tracker", "Mark Zalando as interviewing", "Check my Gmail". To connect Gmail (read-only), or to see everything at once, say **"Open my dashboard"**: it opens the web app already signed in.
+
+| Tools your AI gets (39, under Cursor's 40-tool limit) | |
+|---|---|
+| Account | `sign_in`, `whoami`, `sign_out`, `open_dashboard` |
+| Setup | `read_resume`, `save_profile`, `set_preferences`, `save_answer` |
+| Search and judging | `find_jobs`, `search_status`, `stop_search`, `jobs_to_judge`, `record_fit`, `list_matches`, `get_job`, `add_job_link`, `skip_job` |
+| Applying | `start_application`, `quick_fill`, `read_fields`, `pick_option`, `choose_radio`, `type_into`, `fill_like_human`, `real_click`, `scroll`, `press_key`, `click`, `screenshot`, `read_page`, `open_url`, `list_file_inputs`, `upload_resume`, `email_code`, `submit`, `finish_application` |
+| Tracking | `tracker`, `set_status`, `check_gmail` |
+
+The tool definitions use only the JSON Schema features every client accepts (Gemini-based tools such as Antigravity are the strictest).
+
+**Sign-in.** ApplyPilot ships with hosted sign-in (Google, or email and password, through [Auth0](https://auth0.com/)), set in `config/auth.json`. Only public values are there: ApplyPilot signs in with PKCE and keeps no secret. To use your own Auth0 tenant, create a *Native* application, allow the callback URLs `http://127.0.0.1:4317/auth/callback` and `http://127.0.0.1:4318/auth/callback` and the logout URL `http://127.0.0.1:4317/`, and put its domain and client ID in `config/auth.json` (or `AUTH0_DOMAIN` and `AUTH0_CLIENT_ID`). Set `APPLYPILOT_LOCAL_SIGNIN=1` for local accounts only (offline, or a computer only you use).
 
 ## Using the app, step by step
 

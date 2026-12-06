@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, hash } from './store.mjs';
-import { homePath } from './config.mjs';
+import { homePath, sharedPath } from './config.mjs';
 import { fromPage, titleFits } from './sources.mjs';
 
 // Title filter for a source: the person's whole rule set (a function), or a plain keyword list.
@@ -82,7 +82,7 @@ function fill(template, vars, mode = {}) {
 // companiesPerRun / portalsPerRun: 0 = every company and every portal in the person's countries, each round.
 const DEFAULTS = { disabled: [], companiesPerRun: 0, perPortal: 50, browserPerPortal: 20, portalsPerRun: 0 };
 // Keys for job APIs that need one (Adzuna, …), kept like other secrets: git-ignored, owner-only, loaded into env.
-const keysFile = () => homePath('source-keys.json');
+const keysFile = () => sharedPath('source-keys.json');
 export function loadSourceKeys() { try { Object.assign(process.env, JSON.parse(readFileSync(keysFile(), 'utf8'))); } catch { /* none saved */ } }
 export function saveSourceKeys(keys) {
   let saved = {}; try { saved = JSON.parse(readFileSync(keysFile(), 'utf8')); } catch { /* first save */ }
@@ -314,6 +314,8 @@ export const countryCodes = (prefs) => [...new Set((prefs.countries || []).map((
 const NAME = Object.fromEntries(Object.entries(COUNTRY).filter(([n]) => n.length > 3 && n !== 'united arab emirates').map(([n, c]) => [c, n.replace(/\b\w/g, (x) => x.toUpperCase())]));
 NAME.AE = 'United Arab Emirates'; NAME.US = 'United States'; NAME.GB = 'United Kingdom';
 export const countryName = (cc) => NAME[cc] || cc;
+/** Every country the search plan knows how to search, for the country picker. */
+export const COUNTRY_CHOICES = Object.entries(NAME).map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name));
 const APAC = ['IN', 'SG', 'AU', 'NZ', 'JP', 'MY', 'ID', 'PH'];
 const MENA = ['AE', 'SA', 'QA', 'EG', 'KW', 'BH', 'OM', 'JO'];
 // Sites whose host or path changes with the country.

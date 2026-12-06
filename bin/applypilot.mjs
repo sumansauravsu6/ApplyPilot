@@ -15,6 +15,10 @@ import { flags } from '../src/sources.mjs';
 
 const HELP = `ApplyPilot: an agentic hiring harness for both sides, on top of AutoForms.
 
+AI TOOLS
+  setup [--only cursor,vscode] [--dry-run] [--home DIR]  add ApplyPilot to your AI tools (Cursor, VS Code, Antigravity, Windsurf, Claude…)
+  mcp                                                     run as an MCP server (what those tools start)
+
 CANDIDATE
   candidate init --resume <pdf|md> --prefs <prefs.json>   build your master profile + preferences
   candidate contacts <contacts.json>                      load your referral network
@@ -134,7 +138,21 @@ const common = {
   },
 };
 
-try {
+if (side === 'setup') {
+  // Adds ApplyPilot to every AI tool found on this computer (Cursor, VS Code, Antigravity, Windsurf, Claude…).
+  const { install, snippets } = await import('../src/mcp/install.mjs');
+  const only = opts.only ? String(opts.only).split(',').map((s) => s.trim().toLowerCase()) : null;
+  const { rows, cmd } = install({ only, dryRun: Boolean(opts['dry-run']), home: opts.home || process.env.APPLYPILOT_HOME });
+  console.log(rows.length ? 'ApplyPilot MCP server:' : 'No supported AI tool found on this computer.');
+  for (const r of rows) console.log(`  ${r.status.padEnd(15)} ${r.tool}${r.why ? ` (${r.why})` : ''}\n  ${''.padEnd(15)} ${r.where}`);
+  console.log('\nFor any other tool, paste one of these into its MCP settings:');
+  for (const [k, v] of Object.entries(snippets(cmd))) console.log(`\n${k}:\n${JSON.stringify(v, null, 2)}`);
+  console.log('\nThen restart the tool (or reload its MCP servers) and ask it: "Set me up with ApplyPilot and find me jobs."');
+  process.exit(0);
+} else if (side === 'mcp') {
+  // MCP server over stdio for Claude Code, VS Code, Cursor, Claude Desktop. Data defaults to ~/.applypilot.
+  await import('./applypilot-mcp.mjs');
+} else try {
   let fn;
   if (side === 'candidate') fn = candidate[cmd];
   else if (side === 'employer') fn = employer[cmd];

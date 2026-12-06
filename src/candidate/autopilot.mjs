@@ -11,11 +11,16 @@ import * as activity from '../activity.mjs';
 export const DEFAULTS = {
   enabled: false,
   include: ['apply', 'stretch'], // strong and stretch matches (full autopilot)
-  dailyCap: 0, // 0 = no limit
-  perCompany30d: 0, // 0 = no limit
+  // Not 0 (no limit) by default: every reviewed auto-apply tool that ships unlimited-volume tiers (LazyApply's
+  // 1,500/year) draws both the worst user reviews and the platform bans - quality over volume is the whole design
+  // here (see docs/MARKET_RESEARCH.md). Raise or zero these out in Settings if you want to.
+  dailyCap: 15,
+  perCompany30d: 3,
   everyHours: 6,
   evaluatePerRun: 0, // 0 = judge every posting that passes the filters
   stepsPerApplication: 0, // 0 = no limit on the browser steps one application may take
+  minScore: 0, // autonomous: apply only at or above this fit score (0 = any strong or stretch match)
+  activeFrom: null, activeTo: null, // autonomous: only start rounds between these hours (local time), like a person's day
   browserPortals: true,
 };
 export const settings = () => ({ ...DEFAULTS, ...(db.settings.get('autopilot') || {}) });
@@ -57,7 +62,7 @@ export async function runOnce({ afterSearch, manual = false } = {}) {
     // Best fit first. An application tried earlier in this round comes back only if the person answered its
     // questions since ("Action needed"), so answers given while autopilot works are used in the same round.
     const tried = new Map();
-    const next = () => db.applications.list((a) => a.status === 'shortlisted' && s.include.includes(a.verdict) && !a.appliedAt
+    const next = () => db.applications.list((a) => a.status === 'shortlisted' && s.include.includes(a.verdict) && !a.appliedAt && (a.score || 0) >= (Number(s.minScore) || 0)
       && (!tried.has(a.id) || Date.parse(a.requeuedAt || 0) > tried.get(a.id)))
       .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
     const limits = { maxApplicationsPerDay: s.dailyCap, maxApplicationsPerCompanyPer30Days: s.perCompany30d };
@@ -95,14 +100,24 @@ export async function runOnce({ afterSearch, manual = false } = {}) {
     db.settings.put({ id: 'autopilot', lastRunAt: summary.endedAt, nextRunAt: next, lastSummary: summary });
     audit('autopilot_run', summary);
     say(`Round done: ${summary.applied} applied, ${summary.skipped} skipped, ${summary.needsYou} need you.`);
+    // An Apply all queue that was waiting behind this round (runQueue() bailed out while we were running) never
+    // restarts on its own otherwise, and would sit there looking "paused" even though the person never paused it.
+    const q = queue(); if (q && q.status === 'running') runQueue().catch(() => {});
   }
   return summary;
 }
 
 /** Call every minute; starts a run when one is due. */
+/** Inside the person's chosen hours (or always, when none are set). Handles ranges over midnight (22 to 6). */
+export function inActiveHours(s = settings(), now = new Date()) {
+  const from = s.activeFrom; const to = s.activeTo;
+  if (from == null || to == null || from === '' || to === '' || Number(from) === Number(to)) return true;
+  const h = now.getHours();
+  return Number(from) < Number(to) ? h >= Number(from) && h < Number(to) : h >= Number(from) || h < Number(to);
+}
 export function tick() {
   const s = settings();
-  if (s.enabled && !state.running && (!s.nextRunAt || Date.parse(s.nextRunAt) <= Date.now())) runOnce().catch(() => {});
+  if (s.enabled && !state.running && inActiveHours(s) && (!s.nextRunAt || Date.parse(s.nextRunAt) <= Date.now())) runOnce().catch(() => {});
 }
 
 // ---------- Search now ----------
@@ -117,7 +132,7 @@ export function searchStatus() {
   return { ...s, stopping: stop, last: last && last.status === 'running' && !search.running ? { ...last, status: 'interrupted' } : last };
 }
 export function stopSearch() { if (search.running) { search.stop = true; activity.note('Stopping the search after this step.'); } return searchStatus(); }
-export function searchNow() {
+export function searchNow({ judge = true } = {}) {
   if (search.running) return searchStatus();
   const id = `s_${Date.now().toString(36)}`;
   Object.assign(search, { running: true, id, startedAt: new Date().toISOString(), progress: 'Starting the search', lines: [], stop: false });
@@ -133,7 +148,7 @@ export function searchNow() {
   (async () => {
     try {
       progress('Searching your sources for your roles and countries');
-      const d = await discover({ auto: true, limit: s.evaluatePerRun, browser: s.browserPortals, searchId: id, onProgress: progress });
+      const d = await discover({ auto: true, limit: s.evaluatePerRun, browser: s.browserPortals, searchId: id, onProgress: progress, judge });
       Object.assign(record, { status: 'done', found: d.found, afterFilter: d.afterFilter, evaluated: d.evaluated, errors: d.errors.slice(0, 40) });
       activity.note(`Search done: ${d.found} postings, ${d.afterFilter} new that fit your filters, ${d.evaluated} judged.`);
     } catch (e) {
@@ -166,8 +181,11 @@ export function queueStatus() {
   const q = queue(); if (!q) return null;
   const left = q.ids.filter((id) => !isDone(q, id));
   const live = state.running && state.mode === 'queue';
-  // Running when ApplyPilot closed: shown as paused, waiting for Resume.
-  const status = live ? (activity.isPaused() ? 'paused' : 'running') : q.status === 'running' ? 'paused' : q.status;
+  // Blocked behind an autopilot round: it will resume by itself once that round ends (see runOnce()'s finally),
+  // so it's "waiting", not "paused" - the person didn't pause anything. Only when nothing else is running either
+  // (e.g. ApplyPilot was closed and reopened) does it need a person to hit Resume, so that's shown as paused.
+  const status = live ? (activity.isPaused() ? 'paused' : 'running')
+    : q.status === 'running' ? (state.running ? 'waiting' : 'paused') : q.status;
   const tally = Object.values(q.done || {}).reduce((t, d) => ({ ...t, [d.outcome]: (t[d.outcome] || 0) + 1 }), {});
   return {
     status, live, total: q.ids.length, left: left.length, ids: q.ids, done: q.done || {}, tally, startedAt: q.startedAt, endedAt: q.endedAt || null,

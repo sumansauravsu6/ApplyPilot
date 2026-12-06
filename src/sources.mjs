@@ -102,14 +102,20 @@ export const place = (s) => CITY.reduce((t, [re, to]) => t.replace(re, to), Stri
 
 export function prefilter(jobs, prefs, { maxAgeDays = 45 } = {}) {
   const lc = place;
-  const excluded = (prefs.excludeCompanies || []).map((c) => String(c).toLowerCase());
+  // "Acme" excludes "Acme Technologies Pvt Ltd" too: compared without legal suffixes and punctuation.
+  const co = (c) => ` ${String(c || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(private|pvt|limited|ltd|llp|llc|inc|corp|corporation|gmbh|ag|bv|plc|technologies|technology|solutions|group)\b/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const excluded = (prefs.excludeCompanies || []).map(co).filter((c) => c.trim());
+  const maxAge = Number(prefs.maxPostingAgeDays) || 0;
   const locs = (prefs.locations || []).map(lc);
   const targets = (prefs.countries || []).map((c) => countryOf(c)).filter(Boolean);
   const home = countryOf(prefs.fitRules?.homeCountry || '') || targets[0] || null;
   const cities = (prefs.cities || []).map(lc);
   return jobs.filter((j) => {
     if (!titleFits(j.title, prefs)) return false;
-    if (excluded.includes(String(j.company || '').toLowerCase())) return false;
+    if (excluded.some((c) => co(j.company).includes(c))) return false;
+    // Old postings are often filled already or never real (ghost jobs): the person can drop them outright.
+    if (maxAge && j.postedAt && (Date.now() - Date.parse(j.postedAt)) / 864e5 > maxAge) return false;
+    if (prefs.requireSalary && !j.salary && !/\$|€|£|₹|salary|compensation|ctc|lpa|per annum/i.test(j.description || '')) return false;
     const loc = lc(j.location);
     const isRemote = j.remote || /remote|anywhere|worldwide/.test(loc);
     // "Remote - US" is not remote for someone in Bengaluru: a region qualifier must match the candidate's regions.

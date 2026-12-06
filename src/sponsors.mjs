@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
-import { homePath } from './config.mjs';
+import { homePath, sharedPath } from './config.mjs';
 import { audit } from './store.mjs';
 
 // Visa sponsorship for jobs abroad, after the person's own per-country scanner (webmcp country-scans):
@@ -261,7 +261,7 @@ export const REGISTERS = {
 };
 
 const loaded = new Map(); // cc -> { register, fetchedAt, size } | Promise
-const cacheFile = (cc) => homePath(`registers/${cc}.json`);
+const cacheFile = (cc) => sharedPath(`registers/${cc}.json`);
 
 /** The register for a country: from the weekly cache, else downloaded. Null when there is none or it failed. */
 export async function register(cc, { refresh = false } = {}) {

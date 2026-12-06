@@ -250,6 +250,34 @@ test('retryGuard stops a field after two failures and resets on success', async 
   assert.equal((await guard('Visa status', () => ({ status: 'picked' }))).status, 'picked');
 });
 
+test('retryGuard does a stuck field by hand once before giving it up, and says so', async () => {
+  const { retryGuard } = await import('../src/candidate/apply.mjs');
+  const guard = retryGuard();
+  const fail = () => ({ status: 'no_match' });
+  let hand = 0;
+  const rescue = async () => { hand++; return { status: 'filled', tried: ['clicked and typed'] }; };
+  assert.equal((await guard('Degree', fail, rescue)).status, 'no_match');
+  assert.equal(hand, 0, 'the first failure gets one more normal try');
+  const second = await guard('Degree', fail, rescue);
+  assert.equal(second.status, 'filled');
+  assert.match(second.rescued, /by hand/);
+  const stuck = await guard('Country', fail, async () => ({ status: 'not_kept', tried: ['x'] }));
+  assert.equal(stuck.status, 'no_match');
+  const again = await guard('Country', fail, async () => ({ status: 'not_kept', tried: ['x'] }));
+  assert.equal(again.byHand.status, 'not_kept');
+  assert.match(again.advice, /stop trying/);
+});
+
+test('a date refused in one format is tried in the other common ones; field matching prefers the real label', async () => {
+  const { dateForms, findField } = await import('../src/candidate/quickfill.mjs');
+  assert.deepEqual(dateForms('2027-01-15'), ['2027-01-15', '15/01/2027', '01/15/2027', '15-01-2027']);
+  assert.deepEqual(dateForms('as soon as possible'), ['as soon as possible']);
+  const fields = [{ label: 'Personal information. First Name, Last Name, Degree, Country and Area of Study are asked on the next steps', group: '' }, { label: 'First Name', group: '' }, { label: 'Degree', group: '', dlg: true }];
+  assert.equal(findField(fields, 'Degree').label, 'Degree');
+  assert.equal(findField(fields, 'first name').label, 'First Name');
+  assert.equal(findField(fields, 'Salary'), null);
+});
+
 test('ledger: the same job from another site or link is recognised; applied jobs are never applied to again', async () => {
   const { jobKey, seenBefore, appliedBefore } = await import('../src/candidate/ledger.mjs');
   const { db } = await import('../src/store.mjs');
@@ -264,6 +292,46 @@ test('ledger: the same job from another site or link is recognised; applied jobs
   assert.ok(!seen.has({ id: 'job_new', company: 'Ledger Co', title: 'Platform Engineer' }));
   assert.equal(appliedBefore({ id: 'job_other', company: 'LEDGER CO', title: 'llm engineer' }, 'app_other')?.id, 'app_led1');
   assert.equal(appliedBefore({ id: 'job_led1', company: 'Ledger Co', title: 'LLM Engineer' }, 'app_led1'), null, 'its own record does not count');
+});
+
+test('ledger: country is part of the key, so applying in one country never hides the same role elsewhere', async () => {
+  const { jobKey, appliedBefore } = await import('../src/candidate/ledger.mjs');
+  const { db } = await import('../src/store.mjs');
+  // Same company, same title, three different countries: three different openings.
+  assert.notEqual(jobKey({ company: 'Globex', title: 'Software Engineer', location: 'Bengaluru, India' }), jobKey({ company: 'Globex', title: 'Software Engineer', location: 'London, UK' }));
+  assert.notEqual(jobKey({ company: 'Globex', title: 'Software Engineer', location: 'London, UK' }), jobKey({ company: 'Globex', title: 'Software Engineer', location: 'Amsterdam, Netherlands' }));
+  // Same company, same title, same country, different portal/listing: still the same key (dedupe still works).
+  assert.equal(jobKey({ company: 'Globex', title: 'Software Engineer', location: 'Bengaluru, India' }), jobKey({ company: 'Globex Pvt Ltd', title: 'Software Engineer', location: 'Bengaluru' }));
+  db.jobs.put({ id: 'job_in1', company: 'Globex', title: 'Software Engineer', location: 'Bengaluru, India' });
+  db.applications.put({ id: 'app_in1', jobId: 'job_in1', company: 'Globex', title: 'Software Engineer', location: 'Bengaluru, India', status: 'applied', appliedAt: '2026-12-01T10:00:00Z' });
+  // The UK opening at the same company is not blocked by the India application.
+  assert.equal(appliedBefore({ id: 'job_gb1', company: 'Globex', title: 'Software Engineer', location: 'London, UK' }), null);
+  // Another portal's listing of the same India opening is still recognised and blocked.
+  assert.equal(appliedBefore({ id: 'job_in2', company: 'Globex Technologies', title: 'Software Engineer', location: 'Bengaluru' })?.id, 'app_in1');
+});
+
+test('analytics: funnel counts, response rate and median time-to-first-response, from data already tracked', async () => {
+  const { db } = await import('../src/store.mjs');
+  const { analytics } = await import('../src/candidate/analytics.mjs');
+  // A distinct portal/country pair so this fixture's group is never mixed up with another test's applications.
+  const put = (n, over) => {
+    db.jobs.put({ id: `job_an_${n}`, company: `AnalyticsCo${n}`, title: 'Engineer', location: 'Oslo, Norway', source: 'zzzportal:test' });
+    db.applications.put({ id: `app_an_${n}`, jobId: `job_an_${n}`, company: `AnalyticsCo${n}`, title: 'Engineer', history: [], ...over });
+  };
+  // Replied after 3 days (moved to interviewing).
+  put(1, { status: 'interviewing', appliedAt: '2026-11-01T00:00:00Z', history: [{ at: '2026-11-01T00:00:00Z', to: 'applied' }, { at: '2026-11-04T00:00:00Z', to: 'interviewing' }] });
+  // Applied, nothing back yet.
+  put(2, { status: 'applied', appliedAt: '2026-11-05T00:00:00Z', history: [{ at: '2026-11-05T00:00:00Z', to: 'applied' }] });
+  const a = analytics();
+  assert.equal(a.medianDaysToFirstResponse, 3, 'the still-waiting application does not drag the median down');
+  const portal = a.byPortal.find((p) => p.key === 'zzzportal');
+  assert.ok(portal, 'a portal with 2+ applications is shown');
+  assert.equal(portal.applied, 2);
+  assert.equal(portal.responded, 1);
+  assert.equal(portal.responseRate, 0.5);
+  const country = a.byCountry.find((c) => c.key === 'NO');
+  assert.ok(country, 'a country with 2+ applications is shown');
+  assert.equal(country.applied, 2);
 });
 
 test('apply() refuses a job already applied to through another link', async () => {

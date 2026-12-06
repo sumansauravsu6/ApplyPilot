@@ -8,16 +8,20 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { config, homePath } from '../src/config.mjs';
+import { account, config, homePath } from '../src/config.mjs';
+import * as accounts from '../src/accounts.mjs';
+import * as oidc from '../src/auth/oidc.mjs';
 import { activeBackend, activeModel, json, usageTotals } from '../src/llm.mjs';
 import { detect, publicConnection, saveConnection } from '../src/connection.mjs';
 import { setApprover, setAsker } from '../src/policy.mjs';
 import { db, hash, readAudit } from '../src/store.mjs';
 import { flags } from '../src/sources.mjs';
 import { importProfile } from '../src/candidate/profile.mjs';
-import { discover, evaluateOne, TIER_LABEL } from '../src/candidate/jobs.mjs';
+import { discover, evaluateJob, evaluateOne, TIER_LABEL } from '../src/candidate/jobs.mjs';
+import { readPosting, recordPosting, validUrl } from '../src/candidate/fromurl.mjs';
 import { apply, tailor } from '../src/candidate/apply.mjs';
-import { prepPack, setStatus, STAGES } from '../src/candidate/outreach.mjs';
+import { prepPack, setStatus, STAGES, followups } from '../src/candidate/outreach.mjs';
+import { analytics } from '../src/candidate/analytics.mjs';
 import { draftOnboarding, JOB_TYPES, QUESTIONS, REMOTE, ROLE_TYPES, defaultFitRules, knownAnswer, qkey, rememberAnswer, saveOnboarding } from '../src/candidate/onboarding.mjs';
 import { resumeForForms, RESUME_TYPES } from '../src/candidate/resume.mjs';
 import * as autopilot from '../src/candidate/autopilot.mjs';
@@ -26,16 +30,36 @@ import { addPortal, catalog, listSources, removePortal, saveSourceKeys, saveSour
 import { register, registerStatus } from '../src/sponsors.mjs';
 import { setWatching, watching } from '../src/browser.mjs';
 import * as activity from '../src/activity.mjs';
+import * as simple from '../src/candidate/simple.mjs';
 
 const PORT = Number(process.env.APPLYPILOT_UI_PORT || 4317);
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
 const PAGE = new URL('./index.html', import.meta.url);
+const ADVANCED = new URL('./advanced.html', import.meta.url);
 const REDIRECT = `http://127.0.0.1:${PORT}/oauth/google/callback`;
+const AUTH_REDIRECT = `http://127.0.0.1:${PORT}/auth/callback`;
+
+// ---------- accounts ----------
+// Each request runs inside account.run({ home, userId }); work it starts (searches, applications, Gmail checks)
+// carries that context along, so it reads and writes that person's data only.
+const me = () => account.getStore()?.userId || null;
+const ctxOf = (userId) => ({ userId, home: accounts.homeOf(userId) });
+// One automation browser per computer: while it works for one account, another account's searches and
+// applications wait (and are told why) instead of mixing in.
+let workOwner = null;
+const machineBusy = () => autopilot.isRunning() || autopilot.searchStatus().running || draining || Boolean(activity.current());
+const mineOrIdle = () => !machineBusy() || workOwner === me();
+function claimMachine() {
+  if (!mineOrIdle()) throw new Error('ApplyPilot is busy searching or applying for another account on this computer. It carries on with yours when that finishes; try again in a few minutes.');
+  workOwner = me();
+}
+const WORK = new Set(['POST /api/find', 'POST /api/apply-all', 'POST /api/apply-all/resume', 'POST /api/apps/:id/apply', 'POST /api/apps/:id/retry', 'POST /api/autopilot/run', 'POST /api/search', 'POST /api/discover', 'POST /api/apply-url']);
+const mineOnly = (list) => list.filter((x) => x.userId === me());
 
 // ---------- background tasks (model calls take seconds to minutes) ----------
 const tasks = new Map();
 function startTask(label, fn) {
-  const t = { id: randomUUID().slice(0, 8), label, status: 'running', startedAt: Date.now() };
+  const t = { id: randomUUID().slice(0, 8), label, status: 'running', startedAt: Date.now(), userId: me() };
   tasks.set(t.id, t);
   Promise.resolve().then(fn).then(
     (result) => Object.assign(t, { status: 'done', result, endedAt: Date.now() }),
@@ -50,7 +74,7 @@ function startTask(label, fn) {
 const pending = new Map();
 const manualAuto = new Set(); // application ids the person sent with "submit without asking"
 let manualApp = null;
-const waitFor = (item) => new Promise((resolve) => { const id = randomUUID().slice(0, 8); pending.set(id, { id, ...item, at: Date.now(), resolve }); });
+const waitFor = (item) => new Promise((resolve) => { const id = randomUUID().slice(0, 8); pending.set(id, { id, ...item, userId: me(), at: Date.now(), resolve }); });
 setApprover((action, summary, details) => {
   if (action === 'submit_application' && (autopilot.isRunning() || manualAuto.has(manualApp))) return true;
   return waitFor({ kind: 'approval', action, summary, details });
@@ -99,7 +123,7 @@ const appView = (a) => {
 
 const todo = () => {
   const questions = new Map(); const handoffs = [];
-  for (const a of db.applications.list((x) => x.status === 'needs_attention' && !continuing.includes(x.id) && x.id !== activity.current()?.appId)) {
+  for (const a of db.applications.list((x) => x.status === 'needs_attention' && !continuing.some((c) => c.id === x.id) && x.id !== activity.current()?.appId)) {
     const open = (a.questions || []).filter((q) => !q.answeredAt);
     for (const q of open) {
       const k = qkey(q.question);
@@ -144,7 +168,7 @@ function continueApp(id) {
     if (autopilot.queueStatus()?.live) autopilot.applyAll([id]);
     return 'queued in the running round';
   }
-  if (!continuing.includes(id)) continuing.push(id);
+  if (!continuing.some((c) => c.id === id)) continuing.push({ id, ctx: account.getStore() });
   drain();
   return 'continuing now';
 }
@@ -153,19 +177,22 @@ async function drain() {
   draining = true;
   try {
     while (continuing.length) {
-      if (autopilot.isRunning()) { const ids = continuing.splice(0); for (const id of ids) setStatus(id, 'shortlisted', { note: 'answered; continuing in this round' }); if (autopilot.queueStatus()?.live) autopilot.applyAll(ids); break; }
-      const id = continuing[0];
-      const a = db.applications.get(id);
-      if (a && !a.appliedAt) {
-        // Submitting without asking again when autopilot is on (the person chose that); otherwise they approve it.
-        if (autopilot.settings().enabled) manualAuto.add(id);
-        manualApp = id;
-        try { await apply(id, { force: true }); } catch (e) { db.applications.put({ id, status: 'needs_attention', lastOutcome: { status: 'failed', notes: e.message } }); }
-        finally { manualAuto.delete(id); manualApp = null; }
-      }
+      if (autopilot.isRunning()) { for (const c of continuing.splice(0)) account.run(c.ctx, () => { setStatus(c.id, 'shortlisted', { note: 'answered; continuing in this round' }); if (autopilot.queueStatus()?.live) autopilot.applyAll([c.id]); }); break; }
+      const { id, ctx } = continuing[0];
+      workOwner = ctx?.userId || workOwner;
+      await account.run(ctx, () => applyContinued(id));
       continuing.shift();
     }
   } finally { draining = false; }
+}
+async function applyContinued(id) {
+  const a = db.applications.get(id);
+  if (!a || a.appliedAt) return;
+  // Submitting without asking again when autopilot is on (the person chose that); otherwise they approve it.
+  if (autopilot.settings().enabled) manualAuto.add(id);
+  manualApp = id;
+  try { await apply(id, { force: true }); } catch (e) { db.applications.put({ id, status: 'needs_attention', lastOutcome: { status: 'failed', notes: e.message } }); }
+  finally { manualAuto.delete(id); manualApp = null; }
 }
 // The search on the Dashboard: what it is doing now, and the jobs it judged so far (or last time), best first.
 function searchView() {
@@ -202,6 +229,43 @@ const TestReply = z.object({ ok: z.boolean(), reply: z.string() });
 
 // ---------- routes ----------
 const routes = {
+  // ---- the simple app: countries -> matches -> apply (review first or autonomous) -> tracker ----
+  'GET /api/home': () => {
+    const c = publicConnection();
+    return {
+      connection: { backend: c.backend, label: c.connections?.[c.backend]?.label || c.backend, model: activeModel() },
+      profile: profileSummary(),
+      setup: simple.setupView(),
+      progress: mineOrIdle() ? simple.progress() : null,
+      busyOther: !mineOrIdle(),
+      me: accounts.getUser(me()),
+      googleReady: gmail.googleReady(),
+      matches: simple.matches(),
+      lastSearch: (({ lines, ...s }) => s)(autopilot.searchStatus()),
+      queue: autopilot.queueStatus(),
+      autopilot: (({ log, ...a }) => a)(autopilot.status()),
+      todo: todo(),
+      stats: stats(),
+      gmail: gmail.status(),
+      pending: mineOnly([...pending.values()]).map(({ resolve, ...p }) => p),
+      feed: mineOrIdle() ? activity.snapshot().feed.slice(-8) : [],
+    };
+  },
+  'POST /api/setup': (b) => { const r = simple.saveSetup(b); resolveKnown(); autopilot.tick(); return r; },
+  'POST /api/mode': (b) => {
+    simple.setMode(b.mode, { stretch: b.stretch });
+    if (b.dailyCap !== undefined) autopilot.saveSettings({ dailyCap: Math.max(0, Number(b.dailyCap) || 0) });
+    if (b.everyHours) autopilot.saveSettings({ everyHours: Math.max(1, Math.min(48, Number(b.everyHours) || 6)) });
+    autopilot.tick();
+    return simple.setupView();
+  },
+  'POST /api/find': () => simple.find(),
+  'GET /api/advanced': () => ({ ...simple.advancedView(), questions: QUESTIONS, watch: watching() }),
+  'POST /api/advanced': (b) => { const r = simple.saveAdvanced(b); if (b.answers) resolveKnown(); if (typeof b.watch === 'boolean') setWatching(b.watch); autopilot.tick(); return { ...r, questions: QUESTIONS, watch: watching() }; },
+  'POST /api/answers/forget-one': (b) => { const p = db.profiles.get('me'); db.profiles.put({ id: 'me', extraAnswers: (p?.extraAnswers || []).filter((x) => x.question !== b.question) }); return simple.advancedView(); },
+  'POST /api/account/password': (b) => accounts.changePassword(me(), b),
+  'GET /api/tracker': () => simple.tracker(),
+  'POST /api/apps/:id/dismiss': (_, id) => appRow(simple.dismiss(id)),
   'GET /api/state': () => ({
     connection: { ...publicConnection(), model: activeModel() },
     profile: profileSummary(),
@@ -210,13 +274,13 @@ const routes = {
     search: searchView(),
     queue: autopilot.queueStatus(),
     browserWatch: watching(),
-    activity: { ...activity.snapshot(), continuing: continuing.map((id) => { const a = db.applications.get(id); return { id, company: a?.company, title: a?.title }; }) },
+    activity: { ...activity.snapshot(), continuing: continuing.filter((c) => c.ctx?.userId === me()).map(({ id }) => { const a = db.applications.get(id); return { id, company: a?.company, title: a?.title }; }) },
     gmail: gmail.status(),
     needsYou: needsYou(),
     todo: todo(),
     actions: db.emails.list((e) => e.actionNeeded && !e.done).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(({ body, ...e }) => e),
-    pending: [...pending.values()].map(({ resolve, ...p }) => p),
-    tasks: [...tasks.values()].filter((t) => t.status === 'running').map(({ result, ...t }) => t),
+    pending: mineOnly([...pending.values()]).map(({ resolve, ...p }) => p),
+    tasks: mineOnly([...tasks.values()]).filter((t) => t.status === 'running').map(({ result, ...t }) => t),
     usage: usageTotals(),
   }),
 
@@ -267,6 +331,10 @@ const routes = {
 
   // jobs and applications
   'GET /api/apps': () => db.applications.list().map(appRow).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))),
+  // How the search is actually converting: applied -> responded -> interviewing -> offers, by portal and country.
+  'GET /api/analytics': () => analytics(),
+  'GET /api/followups': () => followups({ dryRun: true }),
+  'POST /api/followups': () => followups(),
   // Search now: one at a time, progress and each judged job shown as it happens (see searchView).
   'POST /api/discover': () => autopilot.searchNow(),
   'POST /api/search': () => autopilot.searchNow(),
@@ -277,13 +345,37 @@ const routes = {
   'POST /api/apply-all/pause': () => autopilot.pauseQueue(),
   'POST /api/apply-all/resume': () => autopilot.resumeQueue(),
   'POST /api/apply-all/stop': () => autopilot.stopQueue(),
+  // Job links the person found themselves: read each posting, check it was never applied to, judge it, then queue it
+  // for applying (or just add it to the matches when review is true).
+  'POST /api/apply-url': (b) => {
+    const bad = []; const ok = (u) => { try { return validUrl(u); } catch { bad.push(u); return null; } };
+    const urls = [...new Set(String(b.urls ?? b.url ?? '').split(/[\s,]+/).filter(Boolean).map(ok).filter(Boolean))].slice(0, 20);
+    if (!urls.length) throw new Error('paste at least one full job link, starting with https://');
+    if (!db.profiles.get('me')) throw new Error('set up your profile first (Settings)');
+    return startTask(urls.length > 1 ? `Reading ${urls.length} job links` : 'Reading the job link', async () => {
+      const out = bad.map((url) => ({ url, status: 'not a link', note: 'paste the full link, starting with https://' })); const queue = [];
+      for (const url of urls) {
+        try {
+          const job = await readPosting(url);
+          let judged = {};
+          try { const e = await evaluateJob(job, db.profiles.get('me')); judged = { fit: e.fit, score: e.score, verdict: e.verdict === 'skip' ? 'stretch' : e.verdict }; } catch { /* no AI connected: applied as pasted */ }
+          const r = recordPosting(job, judged);
+          if (r.blocked) { out.push({ url, status: 'already applied', note: r.blocked }); continue; }
+          if (!b.review) queue.push(r.app.id);
+          out.push({ url, id: r.app.id, company: job.company, title: job.title, location: job.location, score: r.app.score, verdict: r.app.verdict, status: b.review ? 'added to matches' : 'queued to apply', note: judged.fit && judged.fit.verdict === 'skip' ? `weak fit: ${String(judged.fit.why || '').slice(0, 160)}` : '' });
+        } catch (e) { out.push({ url, status: 'could not read', note: e.message }); }
+      }
+      if (queue.length) autopilot.applyAll(queue);
+      return { results: out, queued: queue.length };
+    });
+  },
   'POST /api/eval': (b) => startTask('Checking a posting', async () => appView(await evaluateOne(await postingFrom(b)))),
   'GET /api/apps/:id': (_, id) => { const a = db.applications.get(id); if (!a) throw new Error('no such application'); return appView(a); },
   'POST /api/apps/:id/tailor': (_, id) => startTask('Tailoring', () => tailor(id).then(appView)),
   // The person's controls over work in progress.
-  'POST /api/activity/pause': (b) => { const on = b.paused !== false; if (autopilot.queueStatus()?.live) on ? autopilot.pauseQueue() : autopilot.resumeQueue(); return activity.setPaused(on); },
-  'POST /api/activity/cancel': () => activity.cancelCurrent(),
-  'POST /api/activity/stop': () => { continuing.splice(1); autopilot.stopSearch(); if (autopilot.queueStatus()?.live) autopilot.stopQueue(); return activity.stopRound(); },
+  'POST /api/activity/pause': (b) => { if (!mineOrIdle()) throw new Error('that work belongs to another account'); const on = b.paused !== false; if (autopilot.queueStatus()?.live) on ? autopilot.pauseQueue() : autopilot.resumeQueue(); return activity.setPaused(on); },
+  'POST /api/activity/cancel': () => { if (!mineOrIdle()) throw new Error('that work belongs to another account'); return activity.cancelCurrent(); },
+  'POST /api/activity/stop': () => { if (!mineOrIdle()) throw new Error('that work belongs to another account'); continuing.splice(1); autopilot.stopSearch(); if (autopilot.queueStatus()?.live) autopilot.stopQueue(); return activity.stopRound(); },
   'POST /api/apps/:id/apply': (b, id) => startTask('Applying', async () => {
     if (b.auto) manualAuto.add(id);
     manualApp = id;
@@ -345,7 +437,7 @@ const routes = {
 
   // gmail (read-only)
   'GET /api/gmail': () => ({ ...gmail.status(), redirectUri: REDIRECT }),
-  'POST /api/gmail/client': (b) => gmail.saveClient(b),
+  'POST /api/gmail/client': (b) => { if (gmail.googleReady() && !accounts.getUser(me())?.owner) throw new Error('only the first account on this computer can change the Google app client'); return gmail.saveClient(b); },
   'POST /api/gmail/auth': () => ({ url: gmail.authUrl(REDIRECT) }),
   'POST /api/gmail/sync': () => startTask('Checking Gmail', () => gmail.sync()),
   'POST /api/gmail/disconnect': () => gmail.disconnect(),
@@ -354,10 +446,10 @@ const routes = {
   'POST /api/emails/:id/done': (_, id) => db.emails.put({ id, done: true }),
 
   // misc
-  'GET /api/tasks/:id': (_, id) => { const t = tasks.get(id); if (!t) throw new Error('no such task'); return t; },
+  'GET /api/tasks/:id': (_, id) => { const t = tasks.get(id); if (!t || t.userId !== me()) throw new Error('no such task'); return t; },
   'POST /api/pending/:id': (b, id) => {
     const p = pending.get(id);
-    if (!p) throw new Error('already answered');
+    if (!p || p.userId !== me()) throw new Error('already answered');
     pending.delete(id);
     p.resolve(p.kind === 'approval' ? b.approve === true : String(b.answer || ''));
     return { ok: true };
@@ -378,7 +470,7 @@ function match(method, path) {
     if (m !== method) continue;
     const re = new RegExp(`^${pattern.replace(':id', '([\\w-]+)')}$`);
     const hit = path.match(re);
-    if (hit) return (body) => fn(body, hit[1]);
+    if (hit) return Object.assign((body) => fn(body, hit[1]), { work: WORK.has(key) });
   }
   return null;
 }
@@ -396,18 +488,81 @@ const send = (res, code, body, type = 'application/json') => {
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const donePage = (title, text) => `<!doctype html><meta charset="utf-8"><title>${escapeHtml(title)}</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh;color:#1f2430"><div style="text-align:center"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(text)}</p><p><a href="/">Back to ApplyPilot</a></p></div>`;
 
+const redirect = (res, to, cookie) => { res.writeHead(302, { location: to, 'cache-control': 'no-store', ...(cookie && { 'set-cookie': cookie }) }); res.end(); };
+const sendWithCookie = (res, body, cookie) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'set-cookie': cookie }); res.end(JSON.stringify(body)); };
+
+// Sign-in, sign-up, sign-out and "Continue with Google". Returns true when it answered the request.
+async function authRoute(req, res, url, user) {
+  const p = url.pathname;
+  if (req.method === 'GET' && p === '/api/auth/me') { send(res, 200, { user: user && accounts.getUser(user.id), anyUsers: accounts.anyUsers(), googleReady: gmail.googleReady(), hosted: oidc.ready() ? oidc.authConfig().provider : null }); return true; }
+  // Hosted sign-in (Auth0): Google, email, and whatever else is switched on there, on the provider's own screen.
+  if (req.method === 'GET' && p === '/auth/login') {
+    try {
+      const connection = /^[\w-]{1,40}$/.test(url.searchParams.get('with') || '') ? url.searchParams.get('with') : undefined;
+      return redirect(res, oidc.loginUrl(AUTH_REDIRECT, { connection, signup: url.searchParams.get('signup') === '1' })), true;
+    } catch (e) { send(res, 400, donePage('Sign-in is not set up', e.message), 'text/html; charset=utf-8'); return true; }
+  }
+  // One-time link from the AI tool (MCP "open_dashboard"): becomes a normal session, then goes to the page asked for.
+  if (req.method === 'GET' && p === '/auth/handoff') {
+    const s = accounts.redeemHandoff(url.searchParams.get('t') || '');
+    const next = /^\/(#[\w-]*)?$/.test(url.searchParams.get('next') || '') ? url.searchParams.get('next') : '/';
+    if (!s) { send(res, 400, donePage('This link has expired', 'Ask your AI tool to open the dashboard again.'), 'text/html; charset=utf-8'); return true; }
+    return redirect(res, next, s.cookie), true;
+  }
+  if (req.method === 'GET' && p === '/auth/callback') {
+    try {
+      const { identity } = await oidc.finishLogin(Object.fromEntries(url.searchParams));
+      const who = accounts.fromIdentity(identity);
+      return redirect(res, '/', accounts.startSession(who.id).cookie), true;
+    } catch (e) { send(res, 400, donePage('Sign-in did not finish', e.message), 'text/html; charset=utf-8'); return true; }
+  }
+  if (req.method === 'GET' && p === '/oauth/google/callback') {
+    try {
+      const x = await gmail.exchange(Object.fromEntries(url.searchParams));
+      let who = user; let cookie;
+      if (x.login) {
+        if (!x.identity?.email) throw new Error('Google did not share a verified email address');
+        who = accounts.fromGoogle(x.identity);
+        cookie = accounts.startSession(who.id).cookie;
+      }
+      if (!who) throw new Error('sign in to ApplyPilot first, then connect Gmail');
+      // Gmail read-only goes into that person's own folder; their first mail check starts right away.
+      if (x.gmailGranted && x.token.refresh_token) await account.run(ctxOf(who.id), async () => { await gmail.saveToken(x.token); gmail.sync().catch(() => {}); });
+      else if (!x.login) throw new Error('Gmail access was not ticked on the Google screen; connect again and allow "Read your email"');
+      return redirect(res, x.gmailGranted ? '/#tracker' : '/', cookie), true;
+    } catch (e) { send(res, 400, donePage('Google sign-in did not finish', e.message), 'text/html; charset=utf-8'); return true; }
+  }
+  if (req.method !== 'POST' || !p.startsWith('/api/auth/')) return false;
+  const origin = req.headers.origin;
+  if ((origin && !HOSTS.has(origin.replace(/^https?:\/\//, ''))) || !String(req.headers['content-type']).startsWith('application/json')) { send(res, 403, { error: 'forbidden origin' }); return true; }
+  try {
+    const b = await readBody(req);
+    if (p === '/api/auth/register') { const u = accounts.register(b); return sendWithCookie(res, { user: u }, accounts.startSession(u.id).cookie), true; }
+    if (p === '/api/auth/login') { const u = accounts.login(b); return sendWithCookie(res, { user: u }, accounts.startSession(u.id).cookie), true; }
+    if (p === '/api/auth/logout') { const hosted = user && accounts.getUser(user.id)?.signIn !== 'password' && oidc.ready(); return sendWithCookie(res, { ok: true, ...(hosted && { next: oidc.logoutUrl(`http://127.0.0.1:${PORT}/`) }) }, user ? accounts.endSession(user.token).cookie : `${accounts.COOKIE}=; Path=/; Max-Age=0`), true; }
+    if (p === '/api/auth/google') { send(res, 200, { url: gmail.authUrl(REDIRECT, { login: !user }) }); return true; }
+    send(res, 404, { error: 'not found' }); return true;
+  } catch (e) { send(res, 400, { error: e.message }); return true; }
+}
+
 createServer(async (req, res) => {
   // Only this machine, only this page: blocks DNS rebinding and cross-site requests to the local API.
   if (!HOSTS.has(req.headers.host)) return send(res, 403, { error: 'forbidden host' });
   const url = new URL(req.url, `http://${req.headers.host}`);
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, readFileSync(PAGE, 'utf8'), 'text/html; charset=utf-8');
-  if (req.method === 'GET' && url.pathname === '/oauth/google/callback') {
-    try {
-      const s = await gmail.finishAuth(Object.fromEntries(url.searchParams));
-      gmail.sync().catch(() => {});
-      return send(res, 200, donePage('Gmail connected', `ApplyPilot can now read job-related mail in ${s.email}. You can close this tab.`), 'text/html; charset=utf-8');
-    } catch (e) { return send(res, 400, donePage('Gmail was not connected', e.message), 'text/html; charset=utf-8'); }
+  const user = accounts.sessionUser(req.headers.cookie);
+  if (await authRoute(req, res, url, user)) return;
+  if (!user && url.pathname !== '/' && url.pathname !== '/index.html') {
+    if (req.method === 'GET' && !url.pathname.startsWith('/api/')) return redirect(res, '/');
+    return send(res, 401, { error: 'sign in first' });
   }
+  if (user) return account.run(ctxOf(user.id), () => serve(req, res, url));
+  return serve(req, res, url);
+}).listen(PORT, '127.0.0.1', () => console.log(`ApplyPilot: http://127.0.0.1:${PORT}  (model connection: ${activeBackend()})`));
+
+async function serve(req, res, url) {
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, readFileSync(PAGE, 'utf8'), 'text/html; charset=utf-8');
+  if (req.method === 'GET' && url.pathname === '/api/export.csv') { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="applypilot-applications.csv"', 'cache-control': 'no-store' }); return res.end(simple.applicationsCsv()); }
+  if (req.method === 'GET' && (url.pathname === '/advanced' || url.pathname === '/advanced.html')) return send(res, 200, readFileSync(ADVANCED, 'utf8'), 'text/html; charset=utf-8');
   if (req.method === 'GET' && url.pathname === '/resume.pdf') {
     const p = db.profiles.get('me'); const f = p?.resumePdf || (extname(p?.resumePath || '') === '.pdf' ? p.resumePath : null);
     if (!f || !existsSync(f)) return send(res, 404, { error: 'no resume PDF yet' });
@@ -420,16 +575,27 @@ createServer(async (req, res) => {
     const origin = req.headers.origin;
     if ((origin && !HOSTS.has(origin.replace(/^https?:\/\//, ''))) || !String(req.headers['content-type']).startsWith('application/json')) return send(res, 403, { error: 'forbidden origin' });
   }
-  try { send(res, 200, await handler(req.method === 'POST' ? await readBody(req) : {})); }
-  catch (e) { send(res, 400, { error: e.message }); }
-}).listen(PORT, '127.0.0.1', () => console.log(`ApplyPilot: http://127.0.0.1:${PORT}  (model connection: ${activeBackend()})`));
+  try {
+    if (handler.work) claimMachine();
+    send(res, 200, await handler(req.method === 'POST' ? await readBody(req) : {}));
+  } catch (e) { send(res, 400, { error: e.message }); }
+}
 
 // Scheduler: autopilot rounds when due, and a Gmail check every two hours when connected.
-let gmailTry = 0;
-setInterval(() => {
-  autopilot.tick();
-  const g = gmail.status();
-  const last = Math.max(gmailTry, Date.parse(g.lastSyncAt || 0) || 0);
-  if (g.connected && !autopilot.isRunning() && Date.now() - last > 2 * 3600e3) { gmailTry = Date.now(); gmail.sync().catch(() => {}); }
-}, 60e3);
-setTimeout(() => autopilot.tick(), 5000);
+// Every account in turn: its autonomous round when due (one account at a time on the shared browser), and its
+// Gmail check every two hours. Before any account exists, the existing data folder is used as it was.
+const gmailTry = new Map();
+function schedule() {
+  const users = accounts.listUsers();
+  const each = users.length ? users.map((u) => ctxOf(u.id)) : [{ userId: null, home: config().home }];
+  for (const ctx of each) {
+    account.run(ctx, () => {
+      if (!machineBusy()) { autopilot.tick(); if (autopilot.isRunning()) workOwner = ctx.userId; }
+      const g = gmail.status();
+      const last = Math.max(gmailTry.get(ctx.userId) || 0, Date.parse(g.lastSyncAt || 0) || 0);
+      if (g.connected && !autopilot.isRunning() && Date.now() - last > 2 * 3600e3) { gmailTry.set(ctx.userId, Date.now()); gmail.sync().catch(() => {}); }
+    });
+  }
+}
+setInterval(schedule, 60e3);
+setTimeout(schedule, 5000);

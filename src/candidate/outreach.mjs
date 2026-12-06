@@ -89,8 +89,12 @@ export const STAGES = ['shortlisted', 'applied', 'needs_attention', 'interviewin
 export function setStatus(appId, status, { at, note } = {}) {
   if (!STAGES.includes(status)) throw new Error(`status must be one of ${STAGES.join(', ')}`);
   const app = db.applications.get(appId);
+  const movingToInterviewing = status === 'interviewing' && app.status !== 'interviewing';
   const extra = status === 'interviewing' ? { lastInterviewAt: at || new Date().toISOString() } : status === 'applied' && !app.appliedAt ? { appliedAt: at || new Date().toISOString(), channel: 'manual' } : {};
-  return transition('applications', { ...app, ...extra }, status, note);
+  const result = transition('applications', { ...app, ...extra }, status, note);
+  // Ready the moment there's an interview to prepare for, not only if the person remembers to ask for one.
+  if (movingToInterviewing) prepPack(appId).catch(() => {});
+  return result;
 }
 
 export function board() {
